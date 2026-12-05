@@ -903,6 +903,42 @@
       font-size: 0.78rem;
       color: #e0f2fe;
     }
+    .cap-eff-sub {
+      font-size: 0.7rem;
+      font-weight: 700;
+      color: #6ee7b7;
+      margin-top: 3px;
+      min-height: 14px;
+    }
+    .cap-buff-box {
+      margin-top: 10px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: rgba(245, 158, 11, 0.08);
+      border: 1px solid rgba(245, 158, 11, 0.4);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .cap-buff-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      font-size: 0.8rem;
+      font-weight: 800;
+      color: #fde68a;
+    }
+    .cap-buff-summary {
+      font-size: 0.74rem;
+      font-weight: 700;
+      color: #7dd3fc;
+      background: rgba(15, 23, 42, 0.72);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      border-radius: 7px;
+      padding: 5px 9px;
+    }
     .exact-pct-label {
       display: inline-flex;
       align-items: center;
@@ -1265,33 +1301,81 @@
 
     <div class="cap-grid">
       <div class="cap-box rally-cap" id="capBox0">
-        <label>🔥 自集結 定員</label>
+        <label>🔥 自集結 基礎定員</label>
         <input type="number" id="cap0" min="1000" step="1000" value="140000" oninput="recalc()" />
+        <div class="cap-eff-sub" id="capEff0"></div>
       </div>
       <div class="cap-box" id="capBox1">
-        <label>⚔️ 乗り 1軍 定員</label>
+        <label>⚔️ 乗り 1軍 基礎定員</label>
         <input type="number" id="cap1" min="1000" step="1000" value="125000" oninput="recalc()" />
+        <div class="cap-eff-sub" id="capEff1"></div>
       </div>
       <div class="cap-box" id="capBox2">
-        <label>⚔️ 乗り 2軍 定員</label>
+        <label>⚔️ 乗り 2軍 基礎定員</label>
         <input type="number" id="cap2" min="1000" step="1000" value="125000" oninput="recalc()" />
+        <div class="cap-eff-sub" id="capEff2"></div>
       </div>
       <div class="cap-box" id="capBox3">
-        <label>⚔️ 乗り 3軍 定員</label>
+        <label>⚔️ 乗り 3軍 基礎定員</label>
         <input type="number" id="cap3" min="1000" step="1000" value="125000" oninput="recalc()" />
+        <div class="cap-eff-sub" id="capEff3"></div>
       </div>
       <div class="cap-box" id="capBox4">
-        <label>⚔️ 乗り 4軍 定員</label>
+        <label>⚔️ 乗り 4軍 基礎定員</label>
         <input type="number" id="cap4" min="1000" step="1000" value="125000" oninput="recalc()" />
+        <div class="cap-eff-sub" id="capEff4"></div>
       </div>
       <div class="cap-box" id="capBox5">
-        <label>⚔️ 乗り 5軍 定員</label>
+        <label>⚔️ 乗り 5軍 基礎定員</label>
         <input type="number" id="cap5" min="1000" step="1000" value="125000" oninput="recalc()" />
+        <div class="cap-eff-sub" id="capEff5"></div>
       </div>
       <div class="cap-box" id="capBox6">
-        <label>⚔️ 乗り 6軍 定員</label>
+        <label>⚔️ 乗り 6軍 基礎定員</label>
         <input type="number" id="cap6" min="1000" step="1000" value="125000" oninput="recalc()" />
+        <div class="cap-eff-sub" id="capEff6"></div>
       </div>
+    </div>
+
+    <div class="cap-buff-box">
+      <div class="cap-buff-head">
+        <span>🔥 巨熊直前の出撃容量アップ反映（各部隊へ自動加算）</span>
+      </div>
+      <div class="grid-2">
+        <label class="field">
+          👩‍🏫 マスター「ヴィラ」：人数優位 Lv
+          <select id="villaSkillLv" onchange="recalc()">
+            <option value="0">なし / 未解放（+0）</option>
+            <option value="1">Lv.1（+3,000）</option>
+            <option value="2">Lv.2（+6,000）</option>
+            <option value="3">Lv.3（+9,000）</option>
+            <option value="4">Lv.4（+12,000）</option>
+            <option value="5">Lv.5（+15,000）</option>
+            <option value="6">Lv.6（+18,000）</option>
+            <option value="7">Lv.7（+21,000）</option>
+            <option value="8">Lv.8（+24,000）</option>
+            <option value="9">Lv.9（+27,000）</option>
+            <option value="10">Lv.10（+30,000）</option>
+          </select>
+        </label>
+        <label class="field">
+          🐃 ペット「巨大蛮牛」：レイジングビースト Lv
+          <select id="petRagingLv" onchange="recalc()">
+            <option value="0">なし / 未使用（+0）</option>
+            <option value="1">Lv.1（+1,500）</option>
+            <option value="2">Lv.2（+3,000）</option>
+            <option value="3">Lv.3（+4,500）</option>
+            <option value="4">Lv.4（+6,000）</option>
+            <option value="5">Lv.5（+7,500）</option>
+            <option value="6">Lv.6（+9,000）</option>
+            <option value="7">Lv.7（+10,500）</option>
+            <option value="8">Lv.8（+12,000）</option>
+            <option value="9">Lv.9（+13,500）</option>
+            <option value="10">Lv.10（+15,000）</option>
+          </select>
+        </label>
+      </div>
+      <div id="capBuffSummary" class="cap-buff-summary">現在加算なし（+0）— スキルLvを選ぶと各部隊の最終出撃容量へ自動反映されます</div>
     </div>
 
     <div class="exact-pct-bar">
@@ -2118,6 +2202,8 @@
     marchCaps: [140000, 125000, 125000, 125000, 125000, 125000, 125000],
     minTroop: 5000,
     maxArcPct: 60,
+    villaSkillLv: 0,
+    petRagingLv: 0,
     stance: "mid",
     rallyInf: "アルカ (S4)",
     rallyCav: "ペーラ (S3)",
@@ -2288,6 +2374,12 @@
         if (typeof parsed.exactPctMode !== "boolean") {
           userState.exactPctMode = true;
         }
+        if (!Number.isFinite(Number(parsed.villaSkillLv))) {
+          userState.villaSkillLv = 0;
+        }
+        if (!Number.isFinite(Number(parsed.petRagingLv))) {
+          userState.petRagingLv = 0;
+        }
         if (!Array.isArray(userState.marchCaps) || userState.marchCaps.length < 7) {
           const fallback = parsed.marchCap || 125000;
           userState.marchCaps = [140000, fallback, fallback, fallback, fallback, fallback, fallback];
@@ -2298,6 +2390,8 @@
     if (typeof userState.exactPctMode !== "boolean") {
       userState.exactPctMode = true;
     }
+    userState.villaSkillLv = Math.min(10, Math.max(0, Math.round(Number(userState.villaSkillLv) || 0)));
+    userState.petRagingLv = Math.min(10, Math.max(0, Math.round(Number(userState.petRagingLv) || 0)));
 
     masterData.heroes.forEach(h => {
       if (userState.ownedMap[h.id] === undefined) userState.ownedMap[h.id] = !!h.defaultOwned;
@@ -2310,6 +2404,10 @@
     document.getElementById("squadCount").value = userState.squadCount;
     document.getElementById("minTroop").value = userState.minTroop;
     document.getElementById("maxArcPct").value = userState.maxArcPct;
+    const villaEl = document.getElementById("villaSkillLv");
+    if (villaEl) villaEl.value = String(userState.villaSkillLv);
+    const petRagingEl = document.getElementById("petRagingLv");
+    if (petRagingEl) petRagingEl.value = String(userState.petRagingLv);
     const exactPctEl = document.getElementById("exactPctMode");
     if (exactPctEl) exactPctEl.checked = userState.exactPctMode !== false;
     for (let i = 0; i < 7; i++) {
@@ -2364,6 +2462,10 @@
     userState.minTroop = Math.max(0, Number(document.getElementById("minTroop").value) || 0);
     const rawArcPct = Number(document.getElementById("maxArcPct").value);
     userState.maxArcPct = Number.isFinite(rawArcPct) ? Math.min(100, Math.max(0, rawArcPct)) : 60;
+    const villaEl = document.getElementById("villaSkillLv");
+    userState.villaSkillLv = villaEl ? Math.min(10, Math.max(0, Math.round(Number(villaEl.value) || 0))) : 0;
+    const petRagingEl = document.getElementById("petRagingLv");
+    userState.petRagingLv = petRagingEl ? Math.min(10, Math.max(0, Math.round(Number(petRagingEl.value) || 0))) : 0;
     const exactPctEl = document.getElementById("exactPctMode");
     userState.exactPctMode = exactPctEl ? !!exactPctEl.checked : true;
     for (let i = 0; i < 7; i++) {
@@ -2636,7 +2738,34 @@
       .sort((a, b) => b.score - a.score);
 
     const n = userState.squadCount;
-    const caps = userState.marchCaps;
+    const villaLv = Math.min(10, Math.max(0, Math.round(Number(userState.villaSkillLv) || 0)));
+    const petRagingLv = Math.min(10, Math.max(0, Math.round(Number(userState.petRagingLv) || 0)));
+    const villaBonus = villaLv * 3000;
+    const petRagingBonus = petRagingLv * 1500;
+    const extraCapPerSquad = villaBonus + petRagingBonus;
+    const caps = userState.marchCaps.map(c => c + extraCapPerSquad);
+
+    // 各部隊カード下の「最終実効定員」＆バフ合計サマリーを更新
+    for (let i = 0; i < 7; i++) {
+      const effEl = document.getElementById(`capEff${i}`);
+      if (effEl) {
+        effEl.textContent = extraCapPerSquad > 0 ? `→ 実効 ${caps[i].toLocaleString()}` : "";
+      }
+    }
+    const capBuffSummaryEl = document.getElementById("capBuffSummary");
+    if (capBuffSummaryEl) {
+      if (extraCapPerSquad > 0) {
+        const parts = [];
+        if (villaBonus > 0) parts.push(`ヴィラ人数優位Lv.${villaLv}(+${villaBonus.toLocaleString()})`);
+        if (petRagingBonus > 0) parts.push(`レイジングビーストLv.${petRagingLv}(+${petRagingBonus.toLocaleString()})`);
+        capBuffSummaryEl.textContent = `✅ 各部隊へ +${extraCapPerSquad.toLocaleString()} 自動加算（${parts.join(" ＋ ")}）｜全${n}部隊計 +${(extraCapPerSquad * n).toLocaleString()}`;
+        capBuffSummaryEl.style.color = "#6ee7b7";
+      } else {
+        capBuffSummaryEl.textContent = "現在加算なし（+0）— スキルLvを選ぶと各部隊の最終出撃容量へ自動反映されます";
+        capBuffSummaryEl.style.color = "#7dd3fc";
+      }
+    }
+
     const minT = userState.minTroop;
     const maxArcPctVal = Math.min(100, Math.max(0, Math.round(userState.maxArcPct ?? 60)));
     const useExactPct = userState.exactPctMode !== false;
@@ -2953,7 +3082,7 @@
 
       summaryBoxEl.innerHTML = `
         <div class="troop-summary-head">
-          <span>📦 全${n}部隊 出撃合計 ＆ 余り兵数</span>
+          <span>📦 全${n}部隊 出撃合計 ＆ 余り兵数${extraCapPerSquad > 0 ? `（各部隊 +${extraCapPerSquad.toLocaleString()} バフ込）` : ""}</span>
           ${badgeHtml}
         </div>
         <div class="troop-summary-grid">
@@ -2983,7 +3112,16 @@
   }
 
   async function copyFormation() {
-    const header = `🐻 巨熊狩猟 最適編成表\n`;
+    const vLv = Math.min(10, Math.max(0, Math.round(Number(userState.villaSkillLv) || 0)));
+    const pLv = Math.min(10, Math.max(0, Math.round(Number(userState.petRagingLv) || 0)));
+    const extra = vLv * 3000 + pLv * 1500;
+    const buffLine = extra > 0
+      ? `※容量バフ反映：${[
+          vLv > 0 ? `ヴィラ人数優位Lv.${vLv}(+${(vLv * 3000).toLocaleString()})` : "",
+          pLv > 0 ? `レイジングビーストLv.${pLv}(+${(pLv * 1500).toLocaleString()})` : ""
+        ].filter(Boolean).join("＋")}＝各部隊+${extra.toLocaleString()}\n`
+      : "";
+    const header = `🐻 巨熊狩猟 最適編成表\n${buffLine}`;
     const text = header + (window._lastExportLines || []).join("\n");
     const ok = await RBNSuite.safeCopyText(text);
     showToast(ok ? "編成表をクリップボードにコピーしました！" : "コピーに失敗しました（ブラウザ権限を確認してください）", ok ? "ok" : "error");
