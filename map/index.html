@@ -5780,10 +5780,49 @@
             trueCy,
             isClipped: true
           });
+        } else if (r.h >= medFullH * 1.78 && r.h <= medFullH * 2.45) {
+          // 万が一2枚のカードが合体してしまった帯を自動で2枚に分離
+          const halfGap = Math.max(2, Math.round((r.h - medFullH * 2) * 0.5));
+          const topEnd = Math.min(r.yBot, Math.round(r.yTop + medFullH));
+          const botStart = Math.max(r.yTop, Math.round(r.yBot - medFullH));
+          keptCards.push(
+            { yTop: r.yTop, yBot: topEnd, fullH: medFullH, trueCy: r.yTop + medFullH * 0.500, isClipped: false },
+            { yTop: Math.max(topEnd + Math.max(0, halfGap), botStart), yBot: r.yBot, fullH: medFullH, trueCy: r.yBot - medFullH * 0.500, isClipped: false }
+          );
         }
       });
 
       if (keptCards.length === 0) return null;
+
+      // ピッチ間隔チェック：もし途中のカード1枚だけ検出漏れ（間隔が約2倍）していれば自動で中間カードを補完
+      if (keptCards.length >= 2) {
+        keptCards.sort((a, b) => a.trueCy - b.trueCy);
+        const diffs = [];
+        for (let k = 1; k < keptCards.length; k++) {
+          const d = keptCards[k].trueCy - keptCards[k - 1].trueCy;
+          if (d >= medFullH * 0.85 && d <= medFullH * 1.45) diffs.push(d);
+        }
+        const medPitch = diffs.length > 0 ? computeMedian(diffs) : medFullH * 1.13;
+        const filled = [keptCards[0]];
+        for (let k = 1; k < keptCards.length; k++) {
+          const prev = filled[filled.length - 1];
+          const cur = keptCards[k];
+          const dist = cur.trueCy - prev.trueCy;
+          if (dist >= medPitch * 1.72 && dist <= medPitch * 2.38) {
+            const midCy = (prev.trueCy + cur.trueCy) * 0.5;
+            filled.push({
+              yTop: Math.round(midCy - medFullH * 0.5),
+              yBot: Math.round(midCy + medFullH * 0.5),
+              fullH: medFullH,
+              trueCy: midCy,
+              isClipped: false
+            });
+          }
+          filled.push(cur);
+        }
+        keptCards.length = 0;
+        filled.forEach((c) => keptCards.push(c));
+      }
 
       // 各フルカードの中央帯から、カードの正確な左右端 [cardLeft, cardRight] を実測
       const leftSamples = [];
@@ -5986,91 +6025,108 @@
           lockedSide = Math.min(blobRes.refinedSide, medCardHPx * 0.80);
         }
 
-        // エントリを上から下へ正確に並べる：
-        // 総力ランキングは必ず総力降順のため、8割以上に総力があり降順傾向なら「総力降順」を最優先（AIのiconBox乱れを完全無効化！）
-        const positivePowers = withRect.filter((e) => (e.power || 0) > 0);
-        let descPairs = 0, totalPairs = 0;
-        for (let k = 1; k < withRect.length; k++) {
-          if (withRect[k - 1].power > 0 && withRect[k].power > 0) {
-            totalPairs++;
-            if (withRect[k - 1].power >= withRect[k].power) descPairs++;
+        // ★ 最優先：左端の黄色い番号ラベル(#1, #2, ...)で AI が返した cardNo があれば直接そのカードへ 100% 厳密ロック！
+        // （AIのiconBox座標ズレや人数ズレが起きても隣の行へズレることが原理上ゼロになる！）
+        const usedCardIdxSet = new Set();
+        const unmatchedOrdered = [];
+        withRect.forEach((ent) => {
+          const cn = Number(ent.cardNo);
+          if (Number.isInteger(cn) && cn >= 1 && cn <= cards.length && !usedCardIdxSet.has(cn - 1)) {
+            const c = cards[cn - 1];
+            usedCardIdxSet.add(cn - 1);
+            ent.cx = lockedCx;
+            ent.cy = c.cy;
+            ent.side = lockedSide;
+            ent._cardLocked = true;
+            ent._isClippedCard = !!c.isClipped;
+          } else {
+            unmatchedOrdered.push(ent);
           }
-        }
-        const usePowerDescOrder =
-          withRect.length >= 2 &&
-          positivePowers.length >= Math.ceil(withRect.length * 0.8) &&
-          (totalPairs === 0 || descPairs / totalPairs >= 0.7);
-
-        const ordered = [...withRect].sort((a, b) => {
-          if (usePowerDescOrder && a.power > 0 && b.power > 0 && a.power !== b.power) {
-            return b.power - a.power;
-          }
-          if (a.cy !== null && b.cy !== null && Math.abs(a.cy - b.cy) > medCardHPx * 0.30) {
-            return a.cy - b.cy;
-          }
-          return a.origIdx - b.origIdx;
         });
 
-        const N = ordered.length;
-        const M = cards.length;
-        const entryYs = ordered.map((e) => (Number.isFinite(e.cy) ? e.cy : NaN));
-        const cardYs = cards.map((c) => c.cy);
-
-        if (M === N) {
-          // 検出カード数 == 読み取り人数：AI座標のズレに一切影響されない完全1対1ロック！
-          for (let i = 0; i < N; i++) {
-            ordered[i].cx = lockedCx;
-            ordered[i].cy = cards[i].cy;
-            ordered[i].side = lockedSide;
-            ordered[i]._cardLocked = true;
-            ordered[i]._isClippedCard = !!cards[i].isClipped;
-          }
-        } else if (M > N) {
-          // カード数の方が多い場合：系統ズレ補正＋順序保存の最適1対1割当
-          const shift = estimateBestGlobalShift(entryYs, cardYs, medCardHPx * 0.90);
-          const assignedCardIdx = matchMonotonicSubset(entryYs, cardYs, shift);
-          for (let i = 0; i < N; i++) {
-            const c = cards[assignedCardIdx[i]];
-            if (c) {
-              ordered[i].cx = lockedCx;
-              ordered[i].cy = c.cy;
-              ordered[i].side = lockedSide;
-              ordered[i]._cardLocked = true;
-              ordered[i]._isClippedCard = !!c.isClipped;
+        // cardNo で未割当の行だけ従来の順序保存マッチングで残りカードへ補完
+        if (unmatchedOrdered.length > 0) {
+          const remCards = cards.filter((_c, idx) => !usedCardIdxSet.has(idx));
+          const positivePowers = unmatchedOrdered.filter((e) => (e.power || 0) > 0);
+          let descPairs = 0, totalPairs = 0;
+          for (let k = 1; k < unmatchedOrdered.length; k++) {
+            if (unmatchedOrdered[k - 1].power > 0 && unmatchedOrdered[k].power > 0) {
+              totalPairs++;
+              if (unmatchedOrdered[k - 1].power >= unmatchedOrdered[k].power) descPairs++;
             }
           }
-        } else {
-          // カード数の方が少ない場合（上下端に見切れ行がある等）：各カードを最適行へ割当し、端の余剰行はピッチ外挿
-          const shift = estimateBestGlobalShift(entryYs, cardYs, medCardHPx * 0.90);
-          const assignedEntryIdx = matchMonotonicSubset(cardYs, entryYs, -shift);
-          const entryToCard = new Map();
-          assignedEntryIdx.forEach((eIdx, cIdx) => entryToCard.set(eIdx, cIdx));
+          const usePowerDescOrder =
+            unmatchedOrdered.length >= 2 &&
+            positivePowers.length >= Math.ceil(unmatchedOrdered.length * 0.8) &&
+            (totalPairs === 0 || descPairs / totalPairs >= 0.7);
 
-          const pitches = [];
-          for (let j = 1; j < M; j++) pitches.push(cards[j].cy - cards[j - 1].cy);
-          const pitch = pitches.length > 0 ? computeMedian(pitches) : medCardHPx * 1.14;
+          const ordered = [...unmatchedOrdered].sort((a, b) => {
+            if (usePowerDescOrder && a.power > 0 && b.power > 0 && a.power !== b.power) {
+              return b.power - a.power;
+            }
+            if (a.cy !== null && b.cy !== null && Math.abs(a.cy - b.cy) > medCardHPx * 0.30) {
+              return a.cy - b.cy;
+            }
+            return a.origIdx - b.origIdx;
+          });
 
-          for (let i = 0; i < N; i++) {
-            ordered[i].cx = lockedCx;
-            ordered[i].side = lockedSide;
-            if (entryToCard.has(i)) {
-              const c = cards[entryToCard.get(i)];
-              ordered[i].cy = c.cy;
+          const N = ordered.length;
+          const M = remCards.length;
+          const entryYs = ordered.map((e) => (Number.isFinite(e.cy) ? e.cy : NaN));
+          const cardYs = remCards.map((c) => c.cy);
+
+          if (M === N && M > 0) {
+            for (let i = 0; i < N; i++) {
+              ordered[i].cx = lockedCx;
+              ordered[i].cy = remCards[i].cy;
+              ordered[i].side = lockedSide;
               ordered[i]._cardLocked = true;
-              ordered[i]._isClippedCard = !!c.isClipped;
-            } else {
-              // 最も近い割当済み行からピッチ外挿
-              let nearestI = -1;
-              let minStep = Infinity;
-              entryToCard.forEach((_, eIdx) => {
-                const st = Math.abs(eIdx - i);
-                if (st < minStep) { minStep = st; nearestI = eIdx; }
-              });
-              if (nearestI >= 0) {
-                const baseCy = cards[entryToCard.get(nearestI)].cy;
-                ordered[i].cy = baseCy + (i - nearestI) * pitch;
-              } else if (Number.isFinite(ordered[i].cy)) {
-                ordered[i].cy = ordered[i].cy + shift;
+              ordered[i]._isClippedCard = !!remCards[i].isClipped;
+            }
+          } else if (M > N) {
+            const shift = estimateBestGlobalShift(entryYs, cardYs, medCardHPx * 0.90);
+            const assignedCardIdx = matchMonotonicSubset(entryYs, cardYs, shift);
+            for (let i = 0; i < N; i++) {
+              const c = remCards[assignedCardIdx[i]];
+              if (c) {
+                ordered[i].cx = lockedCx;
+                ordered[i].cy = c.cy;
+                ordered[i].side = lockedSide;
+                ordered[i]._cardLocked = true;
+                ordered[i]._isClippedCard = !!c.isClipped;
+              }
+            }
+          } else if (M > 0) {
+            const shift = estimateBestGlobalShift(entryYs, cardYs, medCardHPx * 0.90);
+            const assignedEntryIdx = matchMonotonicSubset(cardYs, entryYs, -shift);
+            const entryToCard = new Map();
+            assignedEntryIdx.forEach((eIdx, cIdx) => entryToCard.set(eIdx, cIdx));
+
+            const pitches = [];
+            for (let j = 1; j < cards.length; j++) pitches.push(cards[j].cy - cards[j - 1].cy);
+            const pitch = pitches.length > 0 ? computeMedian(pitches) : medCardHPx * 1.14;
+
+            for (let i = 0; i < N; i++) {
+              ordered[i].cx = lockedCx;
+              ordered[i].side = lockedSide;
+              if (entryToCard.has(i)) {
+                const c = remCards[entryToCard.get(i)];
+                ordered[i].cy = c.cy;
+                ordered[i]._cardLocked = true;
+                ordered[i]._isClippedCard = !!c.isClipped;
+              } else {
+                let nearestI = -1;
+                let minStep = Infinity;
+                entryToCard.forEach((_, eIdx) => {
+                  const st = Math.abs(eIdx - i);
+                  if (st < minStep) { minStep = st; nearestI = eIdx; }
+                });
+                if (nearestI >= 0) {
+                  const baseCy = remCards[entryToCard.get(nearestI)].cy;
+                  ordered[i].cy = baseCy + (i - nearestI) * pitch;
+                } else if (Number.isFinite(ordered[i].cy)) {
+                  ordered[i].cy = ordered[i].cy + shift;
+                }
               }
             }
           }
@@ -6171,18 +6227,54 @@
       return withRect;
     }
 
-    // 縦長スクショを自動で上下2分割し、軽量高画質WebP(0.92)/JPEG(0.93)でGeminiへ送信（PNG比で転送量1/6以下・文字はくっきり）
-    function buildHighResSlicesForGemini(img, useSplit = true) {
+    // 縦長スクショをカード間の隙間で綺麗に分割し、左端に黄色い番号ラベル(#1, #2, ...)を印字してGeminiへ送信
+    // （カードが真っ二つに切れる問題・AI座標ズレによる1行ズレを根本解消！）
+    function buildHighResSlicesForGemini(img, useSplit = true, cardInfo = null) {
       const w = img.naturalWidth || img.width;
       const h = img.naturalHeight || img.height;
       const aspect = h / Math.max(1, w);
+      const cards = cardInfo && Array.isArray(cardInfo.cards) && cardInfo.cards.length > 0 ? cardInfo.cards : null;
 
-      const sliceDefs = useSplit && aspect >= 1.55
-        ? [
-            { label: "上半分", sy: 0, sh: Math.round(h * 0.60) },
-            { label: "下半分", sy: Math.round(h * 0.40), sh: h - Math.round(h * 0.40) }
-          ]
-        : [{ label: "全体", sy: 0, sh: h }];
+      let sliceDefs;
+      if (cards) {
+        if (useSplit && cards.length >= 6) {
+          const mid = Math.ceil(cards.length / 2);
+          const splitY = Math.max(
+            1,
+            Math.min(h - 1, Math.round((cards[mid - 1].yBot + cards[mid].yTop) * 0.5))
+          );
+          sliceDefs = [
+            {
+              label: `前半 #1〜#${mid}`,
+              sy: 0,
+              sh: splitY,
+              cardEntries: cards.slice(0, mid).map((c, i) => ({ cardNo: i + 1, card: c }))
+            },
+            {
+              label: `後半 #${mid + 1}〜#${cards.length}`,
+              sy: splitY,
+              sh: h - splitY,
+              cardEntries: cards.slice(mid).map((c, i) => ({ cardNo: mid + i + 1, card: c }))
+            }
+          ];
+        } else {
+          sliceDefs = [
+            {
+              label: cards.length === 1 ? "単一行 #1" : `全体 #1〜#${cards.length}`,
+              sy: 0,
+              sh: h,
+              cardEntries: cards.map((c, i) => ({ cardNo: i + 1, card: c }))
+            }
+          ];
+        }
+      } else {
+        sliceDefs = useSplit && aspect >= 1.55
+          ? [
+              { label: "上半分", sy: 0, sh: Math.round(h * 0.60), cardEntries: null },
+              { label: "下半分", sy: Math.round(h * 0.40), sh: h - Math.round(h * 0.40), cardEntries: null }
+            ]
+          : [{ label: "全体", sy: 0, sh: h, cardEntries: null }];
+      }
 
       const maxDim = useSplit && sliceDefs.length > 1 ? 1600 : 2000;
 
@@ -6190,20 +6282,56 @@
         const scale = Math.min(1, maxDim / Math.max(w, sl.sh));
         const tw = Math.max(1, Math.round(w * scale));
         const th = Math.max(1, Math.round(sl.sh * scale));
-        // 上下端スレスレの行（最下行など）がAIの端パッチで取りこぼされないよう、リスト背景色の安全余白を付与
-        const padTop = Math.round(tw * 0.025);
-        const padBot = Math.round(tw * 0.038);
+        const padTop = Math.round(tw * 0.026);
+        const padBot = Math.round(tw * 0.040);
         const totalTh = th + padTop + padBot;
+        const hasTags = Array.isArray(sl.cardEntries) && sl.cardEntries.length > 0;
+        const tagStripW = hasTags ? Math.max(56, Math.round(tw * 0.095)) : 0;
+
         const off = document.createElement("canvas");
-        off.width = tw;
+        off.width = tagStripW + tw;
         off.height = totalTh;
         const octx = off.getContext("2d");
+
+        if (hasTags) {
+          octx.fillStyle = "#0f172a";
+          octx.fillRect(0, 0, tagStripW, totalTh);
+        }
         octx.fillStyle = "#D2B8A2";
-        octx.fillRect(0, 0, tw, totalTh);
+        octx.fillRect(tagStripW, 0, tw, totalTh);
         octx.imageSmoothingEnabled = true;
         octx.imageSmoothingQuality = "high";
-        octx.drawImage(img, 0, sl.sy, w, sl.sh, 0, padTop, tw, th);
-        // 全Geminiモデルで100%安定かつ軽量高画質な JPEG(0.93) で送信（PNG比で転送量1/6以下・文字くっきり）
+        octx.drawImage(img, 0, sl.sy, w, sl.sh, tagStripW, padTop, tw, th);
+
+        // 左端の紺色帯に、各カード中央を指す鮮明な黄色バッジ「#1」「#2」...を描画
+        if (hasTags) {
+          const badgeW = Math.round(tagStripW * 0.78);
+          const badgeH = Math.max(28, Math.round(tagStripW * 0.48));
+          const fontSize = Math.max(15, Math.round(badgeH * 0.56));
+          sl.cardEntries.forEach(({ cardNo, card }) => {
+            const cyCanvas = padTop + (card.cy - sl.sy) * scale;
+            const bx = Math.round((tagStripW - badgeW) * 0.42);
+            const by = Math.round(cyCanvas - badgeH * 0.5);
+
+            // バッジからカード左端への黄色ガイド線
+            octx.strokeStyle = "#facc15";
+            octx.lineWidth = 3;
+            octx.beginPath();
+            octx.moveTo(bx + badgeW, cyCanvas);
+            octx.lineTo(tagStripW + Math.round(tw * 0.032), cyCanvas);
+            octx.stroke();
+
+            // 黄色い番号バッジ
+            octx.fillStyle = "#facc15";
+            octx.fillRect(bx, by, badgeW, badgeH);
+            octx.fillStyle = "#0f172a";
+            octx.font = `900 ${fontSize}px sans-serif`;
+            octx.textAlign = "center";
+            octx.textBaseline = "middle";
+            octx.fillText(`#${cardNo}`, bx + badgeW / 2, cyCanvas + 1);
+          });
+        }
+
         const dataUrl = off.toDataURL("image/jpeg", 0.93);
         const mimeType = "image/jpeg";
         return {
@@ -6212,15 +6340,18 @@
           sh: sl.sh,
           paddedSy: sl.sy - padTop / scale,
           paddedSh: totalTh / scale,
+          tagStripWOrig: tagStripW / scale,
+          totalWOrig: (tagStripW + tw) / scale,
           fullW: w,
           fullH: h,
+          expectedCardNos: hasTags ? sl.cardEntries.map((ce) => ce.cardNo) : [],
           inlineImg: { mimeType, data: dataUrl.split(",")[1] || "" }
         };
       });
     }
 
-    // 読み漏れが疑われる1枚の行カードだけを高解像度で切り出して救済送信用の画像を作る
-    function buildSingleCardRescueImage(img, card) {
+    // 読み漏れが疑われる1枚の行カードだけを高解像度で切り出して救済送信用の画像を作る（#番号バッジ付き）
+    function buildSingleCardRescueImage(img, card, cardNo) {
       const w = img.naturalWidth || img.width;
       const h = img.naturalHeight || img.height;
       const margin = Math.round(card.h * 0.14);
@@ -6231,15 +6362,33 @@
       const tw = Math.max(1, Math.round(w * scale));
       const th = Math.max(1, Math.round(sh * scale));
       const pad = Math.round(tw * 0.03);
+      const tagStripW = Math.max(56, Math.round(tw * 0.095));
+      const totalTh = th + pad * 2;
       const off = document.createElement("canvas");
-      off.width = tw;
-      off.height = th + pad * 2;
+      off.width = tagStripW + tw;
+      off.height = totalTh;
       const octx = off.getContext("2d");
+      octx.fillStyle = "#0f172a";
+      octx.fillRect(0, 0, tagStripW, totalTh);
       octx.fillStyle = "#D2B8A2";
-      octx.fillRect(0, 0, off.width, off.height);
+      octx.fillRect(tagStripW, 0, tw, totalTh);
       octx.imageSmoothingEnabled = true;
       octx.imageSmoothingQuality = "high";
-      octx.drawImage(img, 0, sy, w, sh, 0, pad, tw, th);
+      octx.drawImage(img, 0, sy, w, sh, tagStripW, pad, tw, th);
+
+      const cyCanvas = totalTh * 0.5;
+      const badgeW = Math.round(tagStripW * 0.78);
+      const badgeH = Math.max(28, Math.round(tagStripW * 0.48));
+      const bx = Math.round((tagStripW - badgeW) * 0.42);
+      const by = Math.round(cyCanvas - badgeH * 0.5);
+      octx.fillStyle = "#facc15";
+      octx.fillRect(bx, by, badgeW, badgeH);
+      octx.fillStyle = "#0f172a";
+      octx.font = `900 ${Math.max(15, Math.round(badgeH * 0.56))}px sans-serif`;
+      octx.textAlign = "center";
+      octx.textBaseline = "middle";
+      octx.fillText(`#${cardNo}`, bx + badgeW / 2, cyCanvas + 1);
+
       const dataUrl = off.toDataURL("image/jpeg", 0.94);
       return { mimeType: "image/jpeg", data: dataUrl.split(",")[1] || "" };
     }
@@ -6425,13 +6574,9 @@
       }
     }
 
-    async function callGeminiVisionForRosterImage(apiKey, inlineImg, onStatus, rosterHints = [], expectedRowCount = 0) {
-      const countHintBlock = expectedRowCount > 0
-        ? [
-            "",
-            `【行数チェック（超重要）】この画像にはおよそ ${expectedRowCount} 行のプレイヤー行が写っています（一番下の行も含みます）。必ず一番上から一番下まで1行も取りこぼさず出力してください。`
-          ].join("\n")
-        : "";
+    async function callGeminiVisionForRosterImage(apiKey, inlineImg, onStatus, rosterHints = [], expectedCardNos = []) {
+      const hasTaggedCards = Array.isArray(expectedCardNos) && expectedCardNos.length > 0;
+      const cardNoListStr = hasTaggedCards ? expectedCardNos.map((n) => `#${n}`).join(", ") : "";
 
       const hintBlock = rosterHints.length > 0
         ? [
@@ -6443,25 +6588,43 @@
           ].join("\n")
         : "";
 
-      const prompt = [
-        "これはゲーム『Kingshot（キングショット）』の同盟メンバー一覧（または総力ランキング）のスクリーンショット（またはその上下分割画像）です。",
-        "画面に表示されているプレイヤー行を上から順にすべて読み取り、JSONのみを出力してください（余計な説明文やMarkdownは不要）。",
-        "",
-        "【出力JSONスキーマ】",
-        "{",
-        '  "rows": [',
-        '    { "name": "プレイヤー名", "power": 12345678, "iconBox": [ymin, xmin, ymax, xmax] }',
-        "  ]",
-        "}",
-        "",
-        "【ルール】",
-        "1. name: プレイヤー名のみを1文字単位で極めて正確に転記（絵文字・記号・日本語・英字そのまま）。特に日本語の濁点（゛）・半濁点（゜：は/ば/ぱ・ほ/ぼ/ぽ等）と小書き文字（ゃゅょっぁぃぅぇぉャュョッ、例: しやこ/しゃこ・ほぽぱほぽほ・ぷよぽん等）の丸・点・文字サイズを絶対に混同しないでください。同盟タグ（例: [RBN]）や役職（R4/R5/盟主）、オンライン表示、順位番号は除外してください。",
-        "2. power: 総力を半角整数で出力（カンマ除去。もし 12.3M / 450.2K / 1234万 等で省略表記されていれば整数に換算。読み取れない場合は 0）。",
-        "3. iconBox: そのプレイヤー行の左側にあるプロフィールアイコン（正方形または角丸の顔・アバター画像の内枠〜外枠）の座標を [ymin, xmin, ymax, xmax] の整数（0〜1000の正規化座標）で指定してください。上下端でアイコンがわずかに切れていても可能な限り座標を出力してください。",
-        "4. 【最下行の取りこぼし厳禁】画像の一番上や一番下にある行で、カードの枠線やアイコンの端がわずかに切れていても、プレイヤー名と総力が読める行は絶対に除外せず必ずすべて出力してください。ヘッダー・タブ・ボタンなどのUI要素や、名前自体が途中で完全に切れて読めない行のみ除外してください。",
-        countHintBlock,
-        hintBlock
-      ].join("\n");
+      const prompt = hasTaggedCards
+        ? [
+            "これはゲーム『Kingshot（キングショット）』の同盟ランキング画面のスクリーンショットです。",
+            `画像の左端（紺色の帯）に、黄色い番号ラベル ${cardNoListStr}（計 ${expectedCardNos.length} 件）を各行カードのすぐ横に付けてあります。`,
+            "すべての黄色い番号ラベルについて、すぐ右横の行カードの情報を1件も漏らさず読み取り、JSONのみを出力してください（余計な説明文やMarkdownは不要）。",
+            "",
+            "【出力JSONスキーマ】",
+            "{",
+            '  "rows": [',
+            `    { "cardNo": ${expectedCardNos[0]}, "name": "プレイヤー名", "power": 12345678 }`,
+            "  ]",
+            "}",
+            "",
+            "【ルール】",
+            `1. cardNo: 左端の黄色い番号ラベルの整数（必ず ${expectedCardNos.join(", ")} の全 ${expectedCardNos.length} 件を1つも漏らさず出力してください！一番下の行で枠が少し切れていても、黄色ラベルが付いている行は必ず出力すること）。`,
+            "2. name: プレイヤー名のみを1文字単位で極めて正確に転記（絵文字・記号・日本語・英字・アンダースコア _ そのまま）。特に日本語の濁点（゛）・半濁点（゜：は/ば/ぱ・ほ/ぼ/ぽ等）と小書き文字（ゃゅょっぁぃぅぇぉャュョッ、例: しやこ/しゃこ・ほぽぱほぽほ・ぷよぽん等）の丸・点・文字サイズを絶対に混同しないでください。同盟タグ（例: [RBN]）や役職（R1/R3/R4/R5）、順位番号は除外してください。",
+            "3. power: 総力を半角整数で出力（カンマ除去。もし 12.3M / 450.2K / 1234万 等で省略表記されていれば整数に換算。読み取れない場合は 0）。",
+            hintBlock
+          ].join("\n")
+        : [
+            "これはゲーム『Kingshot（キングショット）』の同盟メンバー一覧（または総力ランキング）のスクリーンショット（またはその上下分割画像）です。",
+            "画面に表示されているプレイヤー行を上から順にすべて読み取り、JSONのみを出力してください（余計な説明文やMarkdownは不要）。",
+            "",
+            "【出力JSONスキーマ】",
+            "{",
+            '  "rows": [',
+            '    { "name": "プレイヤー名", "power": 12345678, "iconBox": [ymin, xmin, ymax, xmax] }',
+            "  ]",
+            "}",
+            "",
+            "【ルール】",
+            "1. name: プレイヤー名のみを1文字単位で極めて正確に転記（絵文字・記号・日本語・英字そのまま）。特に日本語の濁点（゛）・半濁点（゜：は/ば/ぱ・ほ/ぼ/ぽ等）と小書き文字（ゃゅょっぁぃぅぇぉャュョッ、例: しやこ/しゃこ・ほぽぱほぽほ・ぷよぽん等）の丸・点・文字サイズを絶対に混同しないでください。同盟タグ（例: [RBN]）や役職（R4/R5/盟主）、オンライン表示、順位番号は除外してください。",
+            "2. power: 総力を半角整数で出力（カンマ除去。もし 12.3M / 450.2K / 1234万 等で省略表記されていれば整数に換算。読み取れない場合は 0）。",
+            "3. iconBox: そのプレイヤー行の左側にあるプロフィールアイコン（正方形または角丸の顔・アバター画像の内枠〜外枠）の座標を [ymin, xmin, ymax, xmax] の整数（0〜1000の正規化座標）で指定してください。上下端でアイコンがわずかに切れていても可能な限り座標を出力してください。",
+            "4. 【最下行の取りこぼし厳禁】画像の一番上や一番下にある行で、カードの枠線やアイコンの端がわずかに切れていても、プレイヤー名と総力が読める行は絶対に除外せず必ずすべて出力してください。ヘッダー・タブ・ボタンなどのUI要素や、名前自体が途中で完全に切れて読めない行のみ除外してください。",
+            hintBlock
+          ].join("\n");
 
       const modelsToTry = buildOcrModelFallbackChain();
       let lastError = null;
@@ -7168,20 +7331,15 @@
           const cardInfo = detectRankingRowCards(imgEl);
           cardInfoByImgIdx.push(cardInfo);
 
-          const slices = buildHighResSlicesForGemini(imgEl, useSplit);
+          const slices = buildHighResSlicesForGemini(imgEl, useSplit, cardInfo);
           slices.forEach((sl, sIdx) => {
-            // このスライス内に名前・中心が収まっている検出カード数を事前カウント（AIの最下行取りこぼし防止ヒント）
-            let expectedRowCount = 0;
-            if (cardInfo && cardInfo.cards.length > 0) {
-              expectedRowCount = cardInfo.cards.filter((c) => c.cy >= sl.sy && c.cy <= sl.sy + sl.sh).length;
-            }
             allJobs.push({
               imgIdx,
               fileName: item.name,
               sliceIdx: sIdx,
               sliceCount: slices.length,
               sl,
-              expectedRowCount
+              expectedCardNos: sl.expectedCardNos || []
             });
           });
         }
@@ -7208,7 +7366,7 @@
               job.sl.inlineImg,
               (msg) => updateParallelProgress(`${tag}: ${msg}`),
               rosterHints,
-              job.expectedRowCount
+              job.expectedCardNos
             );
             lastModelUsed = modelUsed;
             job.rows = rows;
@@ -7223,11 +7381,24 @@
         allJobs.forEach((job) => {
           const bucket = rawEntriesByImgIdx[job.imgIdx];
           const sl = job.sl;
-          (job.rows || []).forEach((rawRow) => {
+          const validCardNoSet = new Set(job.expectedCardNos || []);
+          const sliceUsedCardNos = new Set();
+          (job.rows || []).forEach((rawRow, rowIdxInSlice) => {
             const name = String(rawRow?.name ?? "").trim();
             if (!name) return;
             totalRawRows++;
             const power = parsePowerNumber(rawRow?.power);
+            let cardNo = null;
+            if (validCardNoSet.size > 0) {
+              const rawCn = Number(String(rawRow?.cardNo ?? "").replace(/[^\d]/g, ""));
+              if (Number.isInteger(rawCn) && validCardNoSet.has(rawCn) && !sliceUsedCardNos.has(rawCn)) {
+                cardNo = rawCn;
+              } else if ((job.rows || []).length === job.expectedCardNos.length && rowIdxInSlice < job.expectedCardNos.length) {
+                const seqCn = job.expectedCardNos[rowIdxInSlice];
+                if (!sliceUsedCardNos.has(seqCn)) cardNo = seqCn;
+              }
+              if (cardNo != null) sliceUsedCardNos.add(cardNo);
+            }
             const box = Array.isArray(rawRow?.iconBox) && rawRow.iconBox.length === 4 ? rawRow.iconBox.map(Number) : null;
             let pxRect = null;
             if (box && box.every(Number.isFinite) && box[2] - box[0] >= 8 && box[3] - box[1] >= 8) {
@@ -7237,10 +7408,12 @@
               const xmax = Math.max(0, Math.min(1000, box[3]));
               const mapSy = Number.isFinite(sl.paddedSy) ? sl.paddedSy : sl.sy;
               const mapSh = Number.isFinite(sl.paddedSh) ? sl.paddedSh : sl.sh;
+              const stripOffX = Number.isFinite(sl.tagStripWOrig) ? sl.tagStripWOrig : 0;
+              const totalW = Number.isFinite(sl.totalWOrig) ? sl.totalWOrig : sl.fullW;
               pxRect = {
-                x: (xmin / 1000) * sl.fullW,
+                x: (xmin / 1000) * totalW - stripOffX,
                 y: mapSy + (ymin / 1000) * mapSh,
-                w: ((xmax - xmin) / 1000) * sl.fullW,
+                w: ((xmax - xmin) / 1000) * totalW,
                 h: ((ymax - ymin) / 1000) * mapSh
               };
             }
@@ -7263,6 +7436,7 @@
             if (dupIdx >= 0) {
               const prev = bucket[dupIdx];
               if (power > prev.power) prev.power = power;
+              if (prev.cardNo == null && cardNo != null) prev.cardNo = cardNo;
               const prevExact = existingExactSet.has(normalizeMemberNameKey(prev.name));
               const curExact = existingExactSet.has(normalizeMemberNameKey(name));
               if ((!prevExact && curExact) || (!prevExact && !curExact && name.length > prev.name.length)) {
@@ -7273,53 +7447,47 @@
                 prev.sliceCleanScore = sliceCleanScore;
               }
             } else {
-              bucket.push({ name, power, pxRect, sliceCleanScore, icon: "", cleanIcon: false, cropMeta: null });
+              bucket.push({ name, power, cardNo, pxRect, sliceCleanScore, icon: "", cleanIcon: false, cropMeta: null });
             }
           });
         });
 
-        // 3.5) 行カード自動救済：検出カード数 > AI読取人数 の画像があれば、未読取カードだけ単体切り出しで自動リトライ！
+        // 3.5) 行カード自動救済：番号ラベル(#1..#N)のうち欠けているカード番号があれば、その1枚だけ単体アップで確実に自動救済！
         const rescueTasks = [];
         for (let imgIdx = 0; imgIdx < ocrLoadedImages.length; imgIdx++) {
           const cardInfo = cardInfoByImgIdx[imgIdx];
           const bucket = rawEntriesByImgIdx[imgIdx];
-          if (!cardInfo || !cardInfo.cards.length || !bucket.length) continue;
-          const fullCards = cardInfo.cards.filter((c) => !c.isClipped);
-          const missingGap = fullCards.length - bucket.length;
-          if (missingGap <= 0 || missingGap > 3) continue;
+          if (!cardInfo || !cardInfo.cards.length) continue;
 
-          const sortedEntries = [...bucket].sort((a, b) => {
-            if (a.power > 0 && b.power > 0 && a.power !== b.power) return b.power - a.power;
-            const ay = a.pxRect ? a.pxRect.y + a.pxRect.h / 2 : Infinity;
-            const by = b.pxRect ? b.pxRect.y + b.pxRect.h / 2 : Infinity;
-            return ay - by;
-          });
-          const entryYs = sortedEntries.map((e) => (e.pxRect ? e.pxRect.y + e.pxRect.h / 2 : NaN));
-          const validCount = entryYs.filter(Number.isFinite).length;
-          if (validCount === 0) continue;
-
-          const cardYs = fullCards.map((c) => c.cy);
-          const shift = estimateBestGlobalShift(entryYs, cardYs, cardInfo.medCardHPx * 0.90);
-          const assignedIdx = new Set(matchMonotonicSubset(entryYs, cardYs, shift));
-
-          fullCards.forEach((c, cIdx) => {
-            if (!assignedIdx.has(cIdx) && rescueTasks.length < 6) {
-              rescueTasks.push({ imgIdx, card: c, cardInfo });
+          const presentCardNos = new Set(bucket.map((e) => e.cardNo).filter((n) => Number.isInteger(n)));
+          const missingCardNos = [];
+          cardInfo.cards.forEach((c, cIdx) => {
+            const cn = cIdx + 1;
+            if (!c.isClipped && !presentCardNos.has(cn)) {
+              missingCardNos.push({ cn, card: c });
             }
           });
+
+          if (missingCardNos.length > 0 && missingCardNos.length <= 3) {
+            missingCardNos.forEach(({ cn, card }) => {
+              if (rescueTasks.length < 6) {
+                rescueTasks.push({ imgIdx, cardNo: cn, card, cardInfo });
+              }
+            });
+          }
         }
 
         if (rescueTasks.length > 0) {
-          ocrProgressBox.textContent = `🔎 取りこぼし候補 ${rescueTasks.length}行 を単体アップで自動救済中...`;
+          ocrProgressBox.textContent = `🔎 取りこぼしカード ${rescueTasks.length}件（${rescueTasks.map((t) => `#${t.cardNo}`).join("/")}）を単体アップで自動救済中...`;
           await Promise.all(rescueTasks.map(async (task) => {
             try {
-              const singleImg = buildSingleCardRescueImage(ocrLoadedImages[task.imgIdx], task.card);
+              const singleImg = buildSingleCardRescueImage(ocrLoadedImages[task.imgIdx], task.card, task.cardNo);
               const { rows } = await callGeminiVisionForRosterImage(
                 apiKey,
                 singleImg,
                 null,
                 rosterHints,
-                1
+                [task.cardNo]
               );
               const bucket = rawEntriesByImgIdx[task.imgIdx];
               (rows || []).slice(0, 1).forEach((rawRow) => {
@@ -7328,6 +7496,7 @@
                 const power = parsePowerNumber(rawRow?.power);
                 const fKey = normalizeMemberNameFuzzy(name);
                 const exists = bucket.some((prev) =>
+                  prev.cardNo === task.cardNo ||
                   normalizeMemberNameKey(prev.name) === normalizeMemberNameKey(name) ||
                   (power >= 100000 && prev.power === power) ||
                   (fKey && normalizeMemberNameFuzzy(prev.name) === fKey && Math.abs((prev.power || 0) - power) <= Math.max(prev.power, power, 1) * 0.05)
@@ -7338,6 +7507,7 @@
                 bucket.push({
                   name,
                   power,
+                  cardNo: task.cardNo,
                   pxRect: {
                     x: task.cardInfo.expectedCx - side / 2,
                     y: task.card.cy - side / 2,
