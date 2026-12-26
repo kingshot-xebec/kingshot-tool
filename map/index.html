@@ -5531,37 +5531,453 @@
       return { blobs, refinedCx, refinedSide };
     }
 
-    // 同一スクショ内の全アイコン座標を「実測Blob直接検出 ＋ 1対1マッチング ＋ 行ピッチ補間」で精密整列
+    // Kingshot「同盟ランキング」等の行カード自体を左右の余白背景色との差分で直接検出する
+    // （金・青・銅・緑の特別色カード、白背景アイコン、1行だけのトリミング画像でも完全にズレゼロでカード位置を特定）
+    function detectRankingRowCards(img) {
+      const imgW = img.naturalWidth || img.width;
+      const imgH = img.naturalHeight || img.height;
+      if (imgW < 80 || imgH < 30) return null;
+
+      const scale = Math.min(1, 720 / imgW);
+      const cw = Math.max(40, Math.round(imgW * scale));
+      const ch = Math.max(20, Math.round(imgH * scale));
+
+      const off = document.createElement("canvas");
+      off.width = cw;
+      off.height = ch;
+      const octx = off.getContext("2d", { willReadFrequently: true });
+      octx.drawImage(img, 0, 0, cw, ch);
+
+      let data;
+      try {
+        data = octx.getImageData(0, 0, cw, ch).data;
+      } catch (_) {
+        return null;
+      }
+
+      const lx1 = Math.max(0, Math.min(cw - 1, Math.round(cw * 0.016)));
+      const lx2 = Math.max(0, Math.min(cw - 1, Math.round(cw * 0.022)));
+      const rx1 = Math.max(0, Math.min(cw - 1, Math.round(cw * 0.978)));
+      const rx2 = Math.max(0, Math.min(cw - 1, Math.round(cw * 0.984)));
+
+      const NUM_SAMPLES = 26;
+      const sampleXs = [];
+      for (let k = 0; k < NUM_SAMPLES; k++) {
+        sampleXs.push(Math.round(cw * (0.06 + (0.88 * k) / (NUM_SAMPLES - 1))));
+      }
+
+      const isCardRow = new Uint8Array(ch);
+      const gutterR = new Float32Array(ch);
+      const gutterG = new Float32Array(ch);
+      const gutterB = new Float32Array(ch);
+
+      for (let y = 0; y < ch; y++) {
+        const base = y * cw * 4;
+        const iL1 = base + lx1 * 4;
+        const iL2 = base + lx2 * 4;
+        const iR1 = base + rx1 * 4;
+        const iR2 = base + rx2 * 4;
+
+        const lr = (data[iL1] + data[iL2]) * 0.5;
+        const lg = (data[iL1 + 1] + data[iL2 + 1]) * 0.5;
+        const lb = (data[iL1 + 2] + data[iL2 + 2]) * 0.5;
+
+        const rr = (data[iR1] + data[iR2]) * 0.5;
+        const rg = (data[iR1 + 1] + data[iR2 + 1]) * 0.5;
+        const rb = (data[iR1 + 2] + data[iR2 + 2]) * 0.5;
+
+        const gr = (lr + rr) * 0.5;
+        const gg = (lg + rg) * 0.5;
+        const gb = (lb + rb) * 0.5;
+        gutterR[y] = gr;
+        gutterG[y] = gg;
+        gutterB[y] = gb;
+
+        const lrDiff = Math.abs(lr - rr) + Math.abs(lg - rg) + Math.abs(lb - rb);
+        const gLuma = 0.299 * gr + 0.587 * gg + 0.114 * gb;
+
+        // 上部の暗いヘッダー帯（同盟ランキング・タブ帯など）や左右非対称行を除外
+        if (gLuma < 110 || lrDiff > 38) {
+          isCardRow[y] = 0;
+          continue;
+        }
+
+        let diffCnt = 0;
+        for (let k = 0; k < NUM_SAMPLES; k++) {
+          const idx = base + sampleXs[k] * 4;
+          const d = Math.abs(data[idx] - gr) + Math.abs(data[idx + 1] - gg) + Math.abs(data[idx + 2] - gb);
+          if (d >= 18) diffCnt++;
+        }
+        isCardRow[y] = (diffCnt / NUM_SAMPLES) >= 0.52 ? 1 : 0;
+      }
+
+      // カード内部の極小ノイズ隙間（最大3px）を穴埋め
+      const maxHole = Math.max(2, Math.round(cw * 0.005));
+      let gapStart = -1;
+      for (let y = 0; y < ch; y++) {
+        if (isCardRow[y] === 0) {
+          if (gapStart < 0) gapStart = y;
+        } else if (gapStart >= 0) {
+          if (gapStart > 0 && y - gapStart <= maxHole) {
+            for (let g = gapStart; g < y; g++) isCardRow[g] = 1;
+          }
+          gapStart = -1;
+        }
+      }
+
+      // 連続したカード帯 [yTop, yBot] を抽出
+      const rawRuns = [];
+      let startY = -1;
+      for (let y = 0; y <= ch; y++) {
+        const on = y < ch ? isCardRow[y] === 1 : false;
+        if (on && startY < 0) {
+          startY = y;
+        } else if (!on && startY >= 0) {
+          rawRuns.push({ yTop: startY, yBot: y, h: y - startY });
+          startY = -1;
+        }
+      }
+
+      const minFullH = cw * 0.115;
+      const maxFullH = cw * 0.275;
+      const fullRuns = rawRuns.filter((r) => r.h >= minFullH && r.h <= maxFullH);
+      if (fullRuns.length === 0) return null;
+
+      const medFullH = computeMedian(fullRuns.map((r) => r.h));
+      const keptCards = [];
+
+      rawRuns.forEach((r) => {
+        const touchesTop = r.yTop <= 3;
+        const touchesBot = r.yBot >= ch - 4;
+        if (r.h >= medFullH * 0.72 && r.h <= medFullH * 1.28) {
+          keptCards.push({
+            yTop: r.yTop,
+            yBot: r.yBot,
+            fullH: r.h,
+            trueCy: r.yTop + r.h * 0.482,
+            isClipped: false
+          });
+        } else if (fullRuns.length >= 2 && (touchesTop || touchesBot) && r.h >= medFullH * 0.58 && r.h < medFullH * 0.88) {
+          // 上端または下端でわずかに見切れた行カードは中央値高さから真の中心を復元
+          const trueCy = touchesTop
+            ? (r.yBot - medFullH) + medFullH * 0.482
+            : r.yTop + medFullH * 0.482;
+          keptCards.push({
+            yTop: r.yTop,
+            yBot: r.yBot,
+            fullH: medFullH,
+            trueCy,
+            isClipped: true
+          });
+        }
+      });
+
+      if (keptCards.length === 0) return null;
+
+      // 各フルカードの中央帯から、カードの正確な左右端 [cardLeft, cardRight] を実測
+      const leftSamples = [];
+      const rightSamples = [];
+      const maxScanLeft = Math.round(cw * 0.15);
+      const minScanRight = Math.round(cw * 0.85);
+      const startLeftX = Math.max(0, lx2);
+      const startRightX = Math.min(cw - 1, rx1);
+
+      keptCards.forEach((c) => {
+        if (c.isClipped) return;
+        const y0 = Math.max(0, Math.round(c.yTop + (c.yBot - c.yTop) * 0.30));
+        const y1 = Math.min(ch - 1, Math.round(c.yTop + (c.yBot - c.yTop) * 0.70));
+        if (y1 <= y0 + 2) return;
+
+        let foundL = -1;
+        for (let x = startLeftX; x <= maxScanLeft; x++) {
+          let sumDiff = 0, cnt = 0;
+          for (let y = y0; y <= y1; y += 2) {
+            const idx = (y * cw + x) * 4;
+            sumDiff += Math.abs(data[idx] - gutterR[y]) + Math.abs(data[idx + 1] - gutterG[y]) + Math.abs(data[idx + 2] - gutterB[y]);
+            cnt++;
+          }
+          if (cnt > 0 && sumDiff / cnt >= 18) {
+            foundL = x;
+            break;
+          }
+        }
+
+        let foundR = -1;
+        for (let x = startRightX; x >= minScanRight; x--) {
+          let sumDiff = 0, cnt = 0;
+          for (let y = y0; y <= y1; y += 2) {
+            const idx = (y * cw + x) * 4;
+            sumDiff += Math.abs(data[idx] - gutterR[y]) + Math.abs(data[idx + 1] - gutterG[y]) + Math.abs(data[idx + 2] - gutterB[y]);
+            cnt++;
+          }
+          if (cnt > 0 && sumDiff / cnt >= 18) {
+            foundR = x;
+            break;
+          }
+        }
+
+        if (foundL >= 0 && foundR > foundL && (foundR - foundL) >= cw * 0.78) {
+          leftSamples.push(foundL);
+          rightSamples.push(foundR);
+        }
+      });
+
+      const cardLeftScaled = leftSamples.length > 0 ? computeMedian(leftSamples) : cw * 0.034;
+      const cardRightScaled = rightSamples.length > 0 ? computeMedian(rightSamples) : cw * 0.966;
+
+      const cardLeftPx = cardLeftScaled / scale;
+      const cardRightPx = cardRightScaled / scale;
+      const cardWPx = cardRightPx - cardLeftPx;
+      const medCardHPx = medFullH / scale;
+      const expectedCx = cardLeftPx + cardWPx * 0.250;
+      const expectedSide = Math.min(cardWPx * 0.140, medCardHPx * 0.77);
+
+      const cards = keptCards.map((c) => ({
+        yTop: c.yTop / scale,
+        yBot: c.yBot / scale,
+        h: c.fullH / scale,
+        cy: c.trueCy / scale,
+        isClipped: c.isClipped
+      }));
+
+      return {
+        cards,
+        cardLeftPx,
+        cardRightPx,
+        cardWPx,
+        medCardHPx,
+        expectedCx,
+        expectedSide
+      };
+    }
+
+    // 順序保存（単調増加）の最小誤差1対1マッチング（小さい列 smallArr を大きい列 bigArr へ順番を崩さず最適割当）
+    function matchMonotonicSubset(smallYs, bigYs, globalShift = 0) {
+      const n = smallYs.length;
+      const m = bigYs.length;
+      if (n === 0 || m < n) return [];
+
+      const INF = 1e12;
+      const dp = Array.from({ length: n }, () => new Float64Array(m).fill(INF));
+      const parent = Array.from({ length: n }, () => new Int32Array(m).fill(-1));
+
+      for (let j = 0; j < m; j++) {
+        dp[0][j] = (Number.isFinite(smallYs[0]) && Number.isFinite(bigYs[j]))
+          ? Math.abs((smallYs[0] + globalShift) - bigYs[j])
+          : 0;
+      }
+
+      for (let i = 1; i < n; i++) {
+        let bestPrevVal = INF;
+        let bestPrevJ = -1;
+        for (let j = i; j < m; j++) {
+          if (dp[i - 1][j - 1] < bestPrevVal) {
+            bestPrevVal = dp[i - 1][j - 1];
+            bestPrevJ = j - 1;
+          }
+          if (bestPrevJ >= 0) {
+            const cost = (Number.isFinite(smallYs[i]) && Number.isFinite(bigYs[j]))
+              ? Math.abs((smallYs[i] + globalShift) - bigYs[j])
+              : 0;
+            dp[i][j] = bestPrevVal + cost;
+            parent[i][j] = bestPrevJ;
+          }
+        }
+      }
+
+      let bestEndJ = n - 1;
+      let bestTotal = INF;
+      for (let j = n - 1; j < m; j++) {
+        if (dp[n - 1][j] < bestTotal) {
+          bestTotal = dp[n - 1][j];
+          bestEndJ = j;
+        }
+      }
+
+      const result = new Array(n);
+      let curJ = bestEndJ;
+      for (let i = n - 1; i >= 0; i--) {
+        result[i] = curJ;
+        curJ = parent[i][curJ];
+      }
+      return result;
+    }
+
+    // 2つのY配列間の系統的ズレ（globalShift）を最小誤差で推定
+    function estimateBestGlobalShift(entryYs, cardYs, maxShift) {
+      const validEntries = entryYs.filter(Number.isFinite);
+      if (validEntries.length === 0 || cardYs.length === 0) return 0;
+
+      const candidates = [0];
+      validEntries.forEach((ey) => {
+        cardYs.forEach((cy) => {
+          const d = cy - ey;
+          if (Math.abs(d) <= maxShift) candidates.push(d);
+        });
+      });
+
+      let bestShift = 0;
+      let bestScore = Infinity;
+      candidates.forEach((sh) => {
+        let sum = 0;
+        validEntries.forEach((ey) => {
+          let minD = Infinity;
+          for (let j = 0; j < cardYs.length; j++) {
+            const d = Math.abs((ey + sh) - cardYs[j]);
+            if (d < minD) minD = d;
+          }
+          sum += Math.min(minD, maxShift);
+        });
+        if (sum < bestScore) {
+          bestScore = sum;
+          bestShift = sh;
+        }
+      });
+      return bestShift;
+    }
+
+    // 同一スクショ内の全アイコン座標を「行カード直接ロック検出（優先） ＋ 実測Blob検出（フォールバック）」で精密整列
     function refineAndCropIconsForImage(imgEl, imgIdx, rawEntries) {
       const imgW = imgEl.naturalWidth || imgEl.width;
       const imgH = imgEl.naturalHeight || imgEl.height;
 
-      const withRect = rawEntries.map((ent) => {
+      const withRect = rawEntries.map((ent, origIdx) => {
         const r = ent.pxRect;
-        if (!r || r.w < 10 || r.h < 10) return { ...ent, cx: null, cy: null, side: null };
+        if (!r || r.w < 10 || r.h < 10) return { ...ent, origIdx, cx: null, cy: null, side: null };
         const cx = r.x + r.w / 2;
         const cy = r.y + r.h / 2;
         const side = Math.min(r.w, r.h);
-        return { ...ent, cx, cy, side };
+        return { ...ent, origIdx, cx, cy, side };
       });
 
+      if (withRect.length === 0) return withRect;
+
+      // ★ 優先メソッド：Kingshotの行カード枠そのものをピクセル検出してアイコン位置を完全ロック
+      const cardInfo = detectRankingRowCards(imgEl);
+      if (cardInfo && cardInfo.cards.length > 0) {
+        const { cards, cardWPx, medCardHPx, expectedCx, expectedSide } = cardInfo;
+        const validAi = withRect.filter((e) => e.cx !== null && e.cy !== null && e.side >= 14);
+        const roughCx = validAi.length > 0 ? computeMedian(validAi.map((v) => v.cx)) : expectedCx;
+        const roughSide = validAi.length > 0 ? computeMedian(validAi.map((v) => v.side)) : expectedSide;
+
+        // 水平位置：同盟ランキングの標準アバター列（カード左端から25.0%）と一致していれば完全ロック！
+        // 別画面（アイコン列が左端など）の場合は従来Blob検出のX座標を採用しつつYだけカード中央へロック
+        const isStandardRankingLayout = validAi.length === 0 || Math.abs(roughCx - expectedCx) <= cardWPx * 0.11;
+        let lockedCx = expectedCx;
+        let lockedSide = expectedSide;
+        if (!isStandardRankingLayout) {
+          const blobRes = detectIconBlobsInColumn(imgEl, roughCx, roughSide);
+          lockedCx = blobRes.refinedCx;
+          lockedSide = Math.min(blobRes.refinedSide, medCardHPx * 0.80);
+        }
+
+        // エントリを上から下へ正確に並べる（AIのY座標差が明確ならY優先、無ければ元スライス順）
+        const ordered = [...withRect].sort((a, b) => {
+          if (a.cy !== null && b.cy !== null && Math.abs(a.cy - b.cy) > medCardHPx * 0.30) {
+            return a.cy - b.cy;
+          }
+          return a.origIdx - b.origIdx;
+        });
+
+        const N = ordered.length;
+        const M = cards.length;
+        const entryYs = ordered.map((e) => (Number.isFinite(e.cy) ? e.cy : NaN));
+        const cardYs = cards.map((c) => c.cy);
+
+        if (M === N) {
+          // 検出カード数 == 読み取り人数：AI座標のズレに一切影響されない完全1対1ロック！
+          for (let i = 0; i < N; i++) {
+            ordered[i].cx = lockedCx;
+            ordered[i].cy = cards[i].cy;
+            ordered[i].side = lockedSide;
+            ordered[i]._cardLocked = true;
+            ordered[i]._isClippedCard = !!cards[i].isClipped;
+          }
+        } else if (M > N) {
+          // カード数の方が多い場合：系統ズレ補正＋順序保存の最適1対1割当
+          const shift = estimateBestGlobalShift(entryYs, cardYs, medCardHPx * 0.90);
+          const assignedCardIdx = matchMonotonicSubset(entryYs, cardYs, shift);
+          for (let i = 0; i < N; i++) {
+            const c = cards[assignedCardIdx[i]];
+            if (c) {
+              ordered[i].cx = lockedCx;
+              ordered[i].cy = c.cy;
+              ordered[i].side = lockedSide;
+              ordered[i]._cardLocked = true;
+              ordered[i]._isClippedCard = !!c.isClipped;
+            }
+          }
+        } else {
+          // カード数の方が少ない場合（上下端に見切れ行がある等）：各カードを最適行へ割当し、端の余剰行はピッチ外挿
+          const shift = estimateBestGlobalShift(entryYs, cardYs, medCardHPx * 0.90);
+          const assignedEntryIdx = matchMonotonicSubset(cardYs, entryYs, -shift);
+          const entryToCard = new Map();
+          assignedEntryIdx.forEach((eIdx, cIdx) => entryToCard.set(eIdx, cIdx));
+
+          const pitches = [];
+          for (let j = 1; j < M; j++) pitches.push(cards[j].cy - cards[j - 1].cy);
+          const pitch = pitches.length > 0 ? computeMedian(pitches) : medCardHPx * 1.14;
+
+          for (let i = 0; i < N; i++) {
+            ordered[i].cx = lockedCx;
+            ordered[i].side = lockedSide;
+            if (entryToCard.has(i)) {
+              const c = cards[entryToCard.get(i)];
+              ordered[i].cy = c.cy;
+              ordered[i]._cardLocked = true;
+              ordered[i]._isClippedCard = !!c.isClipped;
+            } else {
+              // 最も近い割当済み行からピッチ外挿
+              let nearestI = -1;
+              let minStep = Infinity;
+              entryToCard.forEach((_, eIdx) => {
+                const st = Math.abs(eIdx - i);
+                if (st < minStep) { minStep = st; nearestI = eIdx; }
+              });
+              if (nearestI >= 0) {
+                const baseCy = cards[entryToCard.get(nearestI)].cy;
+                ordered[i].cy = baseCy + (i - nearestI) * pitch;
+              } else if (Number.isFinite(ordered[i].cy)) {
+                ordered[i].cy = ordered[i].cy + shift;
+              }
+            }
+          }
+        }
+
+        withRect.forEach((v) => {
+          if (v.cx !== null && v.cy !== null && v.side >= 14) {
+            v.icon = cropIconByPixelCenter(imgEl, v.cx, v.cy, v.side);
+            v.cropMeta = {
+              imgIdx,
+              cx: v.cx,
+              cy: v.cy,
+              side: v.side,
+              dxOffset: 0,
+              dyOffset: 0,
+              sizeOffset: 0,
+              cardLocked: !!v._cardLocked
+            };
+            v.cleanIcon = !v._isClippedCard && v.cy - v.side / 2 > imgH * 0.005 && v.cy + v.side / 2 < imgH * 0.995;
+          }
+        });
+        return withRect;
+      }
+
+      // ★ フォールバック：カード構造のない画面では従来の実測Blob検出を使用
       const valid = withRect.filter((e) => e.cx !== null && e.cy !== null && e.side >= 14);
       if (valid.length === 0) return withRect;
 
       const roughCx = computeMedian(valid.map((v) => v.cx));
       const roughSide = computeMedian(valid.map((v) => v.side));
 
-      // 1) 元画像から本物のアイコン塊(Blob)と真のX中心・サイズを直接実測！
       const { blobs, refinedCx, refinedSide } = detectIconBlobsInColumn(imgEl, roughCx, roughSide);
       const finalCx = refinedCx;
       const finalSide = refinedSide;
 
-      // 2) AIの各行cyを、検出した本物のアイコンBlobへ距離最小の1対1マッチング（最大許容距離 = finalSide * 0.75）
       const sortedValid = [...valid].sort((a, b) => a.cy - b.cy);
       const usedBlobIdx = new Set();
       const maxMatchDist = finalSide * 0.78;
 
-      // まず全ペア距離を計算し、一番近いペアから貪欲に1対1確定（ズレが大きい行が隣を奪わない！）
       const pairs = [];
       sortedValid.forEach((v, vIdx) => {
         blobs.forEach((b, bIdx) => {
@@ -5580,8 +5996,6 @@
         usedBlobIdx.add(p.bIdx);
       });
 
-      // マッチした行は本物のBlob中心へ即ロックオン！
-      // また、AI座標全体の系統的オフセット（全行まとめて下に+12pxズレていた等）を推定して未マッチ行にも適用
       const matchedDeltas = [];
       sortedValid.forEach((v, vIdx) => {
         if (matchedBlobOfV.has(vIdx)) {
@@ -5594,7 +6008,6 @@
         v.side = finalSide;
       });
 
-      // 未マッチ行があれば、全体オフセット補正＋残余Blobへの再マッチで救済
       if (matchedDeltas.length >= 2) {
         const sysDy = computeMedian(matchedDeltas);
         sortedValid.forEach((v) => {
@@ -5616,7 +6029,6 @@
         });
       }
 
-      // 3) 最終切り抜き＋微調整用メタ情報付与
       withRect.forEach((v) => {
         if (v.cx !== null && v.cy !== null && v.side >= 14) {
           v.icon = cropIconByPixelCenter(imgEl, v.cx, v.cy, v.side);
@@ -5871,7 +6283,7 @@
         "}",
         "",
         "【ルール】",
-        "1. name: プレイヤー名のみを1文字単位で極めて正確に転記（絵文字・記号・日本語・英字そのまま）。特に日本語の濁点（゛）・半濁点（゜：は/ば/ぱ・ほ/ぼ/ぽ等）と小書き文字（ゃゅょっぁぃぅぇぉャュョッ）を絶対に混同しないでください。同盟タグ（例: [RBN]）や役職（R4/R5/盟主）、オンライン表示、順位番号は除外してください。",
+        "1. name: プレイヤー名のみを1文字単位で極めて正確に転記（絵文字・記号・日本語・英字そのまま）。特に日本語の濁点（゛）・半濁点（゜：は/ば/ぱ・ほ/ぼ/ぽ等）と小書き文字（ゃゅょっぁぃぅぇぉャュョッ、例: しやこ/しゃこ・ほぽぱほぽほ・ぷよぽん等）の丸・点・文字サイズを絶対に混同しないでください。同盟タグ（例: [RBN]）や役職（R4/R5/盟主）、オンライン表示、順位番号は除外してください。",
         "2. power: 総力を半角整数で出力（カンマ除去。もし 12.3M / 450.2K / 1234万 等で省略表記されていれば整数に換算。読み取れない場合は 0）。",
         "3. iconBox: そのプレイヤー行の左側にあるプロフィールアイコン（正方形または角丸の顔・アバター画像の内枠〜外枠）の座標を [ymin, xmin, ymax, xmax] の整数（0〜1000の正規化座標）で正確に指定してください。アイコンが上下端で見切れている行のみ null にしてください。",
         "4. 上下端で名前が途中までしか見えず判読できない見切れ行や、ヘッダー・タブ・ボタンなどのUI要素は除外してください。",
@@ -7062,11 +7474,11 @@
         const ry = (cy - side / 2) * scale;
         const rs = side * scale;
 
-        pctx.strokeStyle = "#ef4444";
+        pctx.strokeStyle = row.cropMeta.cardLocked ? "#22c55e" : "#ef4444";
         pctx.lineWidth = 2.5;
         pctx.strokeRect(rx, ry, rs, rs);
         pctx.fillStyle = "rgba(15, 23, 42, 0.85)";
-        const lbl = String(row.name || "").slice(0, 12);
+        const lbl = (row.cropMeta.cardLocked ? "🎯 " : "") + String(row.name || "").slice(0, 12);
         pctx.font = "bold 11px sans-serif";
         const tw = pctx.measureText(lbl).width + 8;
         pctx.fillRect(rx + rs + 4, ry, tw, 16);
