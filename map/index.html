@@ -452,6 +452,7 @@
       gap: 5px;
     }
     .map-legend-btn {
+      pointer-events: auto;
       background: rgba(15, 23, 42, 0.88);
       border: 1px solid rgba(71, 85, 105, 0.9);
       border-radius: 999px;
@@ -462,8 +463,10 @@
       box-shadow: var(--shadow-sm);
     }
     .map-legend-btn.active {
+      background: rgba(14, 165, 233, 0.28);
       border-color: var(--blue);
-      color: var(--blue);
+      color: #e0f2fe;
+      font-weight: 700;
     }
     .map-legend-box {
       display: none;
@@ -5068,21 +5071,33 @@
 
     const mapBearRingsBtn = document.getElementById("mapBearRingsBtn");
     if (mapBearRingsBtn) {
-      mapBearRingsBtn.addEventListener("click", () => {
+      mapBearRingsBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
         showBearRings = !showBearRings;
         mapBearRingsBtn.classList.toggle("active", showBearRings);
         render();
-        RBNSuite.showToast(showBearRings ? "🎯 熊罠からの距離リング（赤:1圏 / 黄:2圏 / 青:3圏）を表示" : "熊罠距離リングを非表示にしました", "info", 2200);
+        const trapCount = getAllMapEntities().filter((ent) => ent.type === "trap" && ent.x !== null && ent.y !== null).length;
+        if (showBearRings && trapCount === 0) {
+          RBNSuite.showToast("⚠️ 配置済みの熊罠がありません（熊罠を配置すると距離リングが表示されます）", "warn", 2800);
+        } else {
+          RBNSuite.showToast(showBearRings ? `🎯 熊罠(${trapCount}基)からの距離リング（赤:1圏 / 黄:2圏 / 青:3圏）を表示` : "熊罠距離リングを非表示にしました", "info", 2400);
+        }
       });
     }
 
     const mapTerritoryBtn = document.getElementById("mapTerritoryBtn");
     if (mapTerritoryBtn) {
-      mapTerritoryBtn.addEventListener("click", () => {
+      mapTerritoryBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
         showTerritoryOverlay = !showTerritoryOverlay;
         mapTerritoryBtn.classList.toggle("active", showTerritoryOverlay);
         render();
-        RBNSuite.showToast(showTerritoryOverlay ? "🚩 本部・旗の領地範囲を表示しました" : "領地範囲の常時表示をOFFにしました（選択時のみ表示）", "info", 2200);
+        const terrCount = getAllMapEntities().filter((ent) => (ent.type === "flag" || ent.type === "hq") && ent.x !== null && ent.y !== null).length;
+        if (showTerritoryOverlay && terrCount === 0) {
+          RBNSuite.showToast("⚠️ 配置済みの同盟本部・同盟旗がありません", "warn", 2600);
+        } else {
+          RBNSuite.showToast(showTerritoryOverlay ? `🚩 本部・旗(${terrCount}基)の領地範囲を表示しました` : "領地範囲の常時表示をOFFにしました（選択時のみ表示）", "info", 2400);
+        }
       });
     }
 
