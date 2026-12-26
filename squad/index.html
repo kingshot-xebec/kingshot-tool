@@ -170,6 +170,60 @@
       color: #f3e8ff;
     }
 
+    .legion-bar {
+      display: none;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: rgba(15, 23, 42, 0.72);
+      border: 1px solid rgba(56, 189, 248, 0.42);
+      border-radius: 10px;
+      padding: 8px 10px;
+    }
+    .legion-bar.show {
+      display: flex;
+    }
+    .legion-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+    }
+    .legion-tab-btn {
+      padding: 6px 13px;
+      border-radius: 8px;
+      font-size: 0.82rem;
+      font-weight: 800;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: #cbd5e1;
+    }
+    .legion-tab-btn.active {
+      background: rgba(56, 189, 248, 0.24);
+      border-color: var(--blue);
+      color: #e0f2fe;
+      box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.35);
+    }
+    .legion-count-pill {
+      font-size: 0.72rem;
+      padding: 1px 6px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.75);
+      border: 1px solid rgba(148, 163, 184, 0.35);
+      color: #fde68a;
+    }
+    .att-row.in-other-legion {
+      opacity: 0.72;
+      border-style: dashed;
+      border-color: rgba(167, 139, 250, 0.55);
+    }
+    .st-badge.other-legion {
+      background: rgba(139, 92, 246, 0.2);
+      border-color: rgba(167, 139, 250, 0.6);
+      color: #ddd6fe;
+    }
+
     .config-grid {
       display: grid;
       grid-template-columns: 1.5fr 1.2fr 160px;
@@ -454,21 +508,38 @@
       <div class="card-head">
         <div class="card-title">📋 1. イベント選択 ＆ 班構成</div>
         <div id="eventTabs" class="event-tabs">
-          <button type="button" class="event-tab-btn active" data-ev="canyon">⚔️ 渓谷の戦い</button>
+          <button type="button" class="event-tab-btn active" data-ev="tri_alliance">⚔️ 三盟争覇</button>
+          <button type="button" class="event-tab-btn" data-ev="swordland">🗡️ 聖剣争奪</button>
           <button type="button" class="event-tab-btn" data-ev="castle">👑 王城決戦</button>
-          <button type="button" class="event-tab-btn" data-ev="sanctuary">🚩 聖域・要塞戦</button>
+          <button type="button" class="event-tab-btn" data-ev="sanctuary">🏛️ 遺跡・要塞</button>
           <button type="button" class="event-tab-btn" data-ev="kvk">🌍 最強王国(KvK)</button>
           <button type="button" class="event-tab-btn" data-ev="custom">📌 カスタム</button>
         </div>
       </div>
 
+      <!-- 軍団1 / 軍団2（時間帯別）切替バー（三盟争覇・聖剣争奪のみ表示） -->
+      <div id="legionBar" class="legion-bar show">
+        <div class="legion-tabs" id="legionTabs">
+          <span style="font-size:0.78rem; font-weight:800; color:#7dd3fc;">🕒 時間帯・軍団：</span>
+          <button type="button" class="legion-tab-btn active" data-legion="l1">
+            🛡️ 軍団1 <span id="legionCountL1" class="legion-count-pill">0名</span>
+          </button>
+          <button type="button" class="legion-tab-btn" data-legion="l2">
+            ⚡ 軍団2 <span id="legionCountL2" class="legion-count-pill">0名</span>
+          </button>
+        </div>
+        <span style="font-size:0.73rem; color:var(--muted);">
+          ※ 軍団1と軍団2で別々の時間帯・メンバー・班編成を管理（重複登録を自動防止）
+        </span>
+      </div>
+
       <div class="config-grid">
         <label class="field">
           イベント表示タイトル
-          <input type="text" id="evTitleInput" placeholder="例：渓谷の戦い（第1軍団）" />
+          <input type="text" id="evTitleInput" placeholder="例：三盟争覇（軍団1）" />
         </label>
         <label class="field">
-          開催日時・作戦メモ
+          開催時間帯・作戦メモ
           <input type="text" id="evNoteInput" placeholder="例：土曜 21:00集合・10分前に同盟チャット集合" />
         </label>
         <label class="field">
@@ -514,6 +585,7 @@
           <div style="display:flex; gap:6px; flex-wrap:wrap;">
             <button type="button" id="autoBalanceBtn" class="btn-primary">⚖️ 戦力均等で自動班分け</button>
             <button type="button" id="copyBoardBtn" class="btn-accent">📋 チャット用にコピー</button>
+            <button type="button" id="copyAllLegionsBtn" class="btn-purple" style="display:none;" title="軍団1と軍団2の班分けをまとめて1つの文章にコピー">📋 軍団1＋2まとめてコピー</button>
           </div>
         </div>
 
@@ -545,21 +617,62 @@
       const DB_ROOT = (window.RBNSuite && RBNSuite.DB_PATHS && RBNSuite.DB_PATHS.squadBoard) || "event_squad_boards";
 
       const EVENT_PRESETS = {
-        canyon: { title: "⚔️ 渓谷の戦い 班分け", note: "集合10分前・各班ルートは班長指示", teamCount: 2, teamNames: ["A班（上ルート）", "B班（下ルート）", "C班（中央）", "D班（遊撃）"] },
+        tri_alliance: {
+          hasLegions: true,
+          label: "⚔️ 三盟争覇",
+          legions: {
+            l1: {
+              title: "⚔️ 三盟争覇（軍団1）班分け",
+              note: "軍団1 時間帯：開始10分前集合・各班ルートは班長指示",
+              teamCount: 2,
+              teamNames: ["A班（上ルート）", "B班（下ルート）", "C班（中央）", "D班（遊撃）"]
+            },
+            l2: {
+              title: "⚔️ 三盟争覇（軍団2）班分け",
+              note: "軍団2 時間帯：開始10分前集合・各班ルートは班長指示",
+              teamCount: 2,
+              teamNames: ["A班（上ルート）", "B班（下ルート）", "C班（中央）", "D班（遊撃）"]
+            }
+          }
+        },
+        swordland: {
+          hasLegions: true,
+          label: "🗡️ 聖剣争奪",
+          legions: {
+            l1: {
+              title: "🗡️ 聖剣争奪（軍団1）班分け",
+              note: "軍団1 時間帯：開始10分前集合・聖剣/建築担当",
+              teamCount: 2,
+              teamNames: ["A班（主戦・聖剣）", "B班（建築・制圧）", "C班（支援・防衛）", "D班（遊撃）"]
+            },
+            l2: {
+              title: "🗡️ 聖剣争奪（軍団2）班分け",
+              note: "軍団2 時間帯：開始10分前集合・聖剣/建築担当",
+              teamCount: 2,
+              teamNames: ["A班（主戦・聖剣）", "B班（建築・制圧）", "C班（支援・防衛）", "D班（遊撃）"]
+            }
+          }
+        },
         castle: { title: "👑 王城決戦 班分け", note: "王城＆砲台の担当班", teamCount: 3, teamNames: ["本隊（王城）", "北・東砲台班", "南・西砲台班", "防衛・遊撃班"] },
-        sanctuary: { title: "🚩 聖域・要塞戦 班分け", note: "開始5分前に近傍へ移動", teamCount: 2, teamNames: ["第1要塞・聖域班", "第2要塞・聖域班", "支援班", "遊撃班"] },
+        sanctuary: { title: "🏛️ 遺跡・要塞 班分け", note: "開始5分前に近傍へ移動", teamCount: 2, teamNames: ["第1遺跡・要塞班", "第2遺跡・要塞班", "支援班", "遊撃班"] },
         kvk: { title: "🌍 最強王国（KvK）本戦班分け", note: "相手サーバー侵攻・王城戦シフト", teamCount: 3, teamNames: ["王城主戦班", "砲台制圧班", "防衛・遊撃班", "待機・交代班"] },
         custom: { title: "📌 同盟イベント 班分け", note: "", teamCount: 2, teamNames: ["A班", "B班", "C班", "D班"] }
       };
 
       let db = null;
-      let activeBoardRef = null;
+      let activeBoardRefs = [];
       let rosterMembers = []; // [{ id, rank, name, power, icon }]
-      let activeEventKey = "canyon";
+      let activeEventKey = "tri_alliance";
+      let activeLegionKey = "l1"; // "l1" | "l2"
       let attFilter = "all";
-      let boardData = null; // { eventKey, title, note, teamCount, teamNames, statusMap: {id:'join'|'sub'}, teamAssign: {id: 0..3}, pinnedMap: {id:true}, updatedAt }
+      let boardData = null;
+      let otherLegionBoard = null; // 軍団1/2イベント時のもう片方の軍団データ
 
       const syncPill = document.getElementById("syncPill");
+      const legionBar = document.getElementById("legionBar");
+      const legionCountL1 = document.getElementById("legionCountL1");
+      const legionCountL2 = document.getElementById("legionCountL2");
+      const copyAllLegionsBtn = document.getElementById("copyAllLegionsBtn");
       const evTitleInput = document.getElementById("evTitleInput");
       const evNoteInput = document.getElementById("evNoteInput");
       const teamCountSelect = document.getElementById("teamCountSelect");
@@ -574,6 +687,22 @@
       const boardUpdatedMeta = document.getElementById("boardUpdatedMeta");
       const adminPassInput = document.getElementById("adminPassInput");
 
+      function isLegionEvent(evKey) {
+        return !!(EVENT_PRESETS[evKey] && EVENT_PRESETS[evKey].hasLegions);
+      }
+
+      function getOtherLegionKey(legionKey) {
+        return legionKey === "l1" ? "l2" : "l1";
+      }
+
+      function getLegionLabel(legionKey) {
+        return legionKey === "l1" ? "軍団1" : "軍団2";
+      }
+
+      function getBoardStorageKey(evKey, legionKey = "l1") {
+        return isLegionEvent(evKey) ? `${evKey}_${legionKey}` : evKey;
+      }
+
       function formatPowerShort(p) {
         const n = Number(p) || 0;
         if (n >= 100000000) return `${(n / 100000000).toFixed(2)}億`;
@@ -582,10 +711,14 @@
         return n.toLocaleString();
       }
 
-      function createDefaultBoard(evKey) {
-        const p = EVENT_PRESETS[evKey] || EVENT_PRESETS.custom;
+      function createDefaultBoard(evKey, legionKey = "l1") {
+        const preset = EVENT_PRESETS[evKey] || EVENT_PRESETS.custom;
+        const p = preset.hasLegions ? (preset.legions[legionKey] || preset.legions.l1) : preset;
+        const storageKey = getBoardStorageKey(evKey, legionKey);
         return {
-          eventKey: evKey,
+          eventKey: storageKey,
+          baseEventKey: evKey,
+          legionKey: preset.hasLegions ? legionKey : null,
           title: p.title,
           note: p.note,
           teamCount: p.teamCount,
@@ -595,6 +728,28 @@
           pinnedMap: {},
           updatedAt: 0
         };
+      }
+
+      function normalizeLoadedBoard(evKey, legionKey, raw) {
+        const def = createDefaultBoard(evKey, legionKey);
+        if (!raw || typeof raw !== "object") return def;
+        const merged = {
+          ...def,
+          ...raw,
+          eventKey: def.eventKey,
+          baseEventKey: evKey,
+          legionKey: def.legionKey,
+          statusMap: raw.statusMap || {},
+          teamAssign: raw.teamAssign || {},
+          pinnedMap: raw.pinnedMap || {},
+          teamNames: Array.isArray(raw.teamNames) ? [...raw.teamNames] : [...def.teamNames]
+        };
+        // 旧名称（聖域・要塞戦）がデフォルトのまま残っていたら遺跡・要塞へ自動移行
+        if (evKey === "sanctuary") {
+          if (merged.title === "🚩 聖域・要塞戦 班分け") merged.title = def.title;
+          merged.teamNames = merged.teamNames.map((n) => String(n || "").replace(/聖域/g, "遺跡"));
+        }
+        return merged;
       }
 
       function loadAllLocalBoards() {
@@ -608,13 +763,42 @@
         }
       }
 
-      function saveCurrentBoardLocal() {
-        if (!boardData) return;
+      function saveBoardToLocal(targetBoard) {
+        if (!targetBoard || !targetBoard.eventKey) return;
         try {
           const all = loadAllLocalBoards();
-          all[boardData.eventKey] = boardData;
+          all[targetBoard.eventKey] = targetBoard;
           localStorage.setItem(LOCAL_STORE_KEY, JSON.stringify(all));
         } catch (_) {}
+      }
+
+      function saveCurrentBoardLocal() {
+        saveBoardToLocal(boardData);
+      }
+
+      function countJoinersInBoard(b) {
+        if (!b || !b.statusMap) return 0;
+        const memberKeys = new Set(rosterMembers.map((m) => m.key));
+        if (memberKeys.size === 0) {
+          return Object.values(b.statusMap).filter((v) => v === "join").length;
+        }
+        return rosterMembers.filter((m) => b.statusMap[m.key] === "join").length;
+      }
+
+      function updateLegionBadgesUI() {
+        const showLegion = isLegionEvent(activeEventKey);
+        if (legionBar) legionBar.classList.toggle("show", showLegion);
+        if (copyAllLegionsBtn) copyAllLegionsBtn.style.display = showLegion ? "inline-flex" : "none";
+        if (!showLegion) return;
+
+        document.querySelectorAll("#legionTabs button[data-legion]").forEach((b) => {
+          b.classList.toggle("active", b.dataset.legion === activeLegionKey);
+        });
+
+        const b1 = activeLegionKey === "l1" ? boardData : otherLegionBoard;
+        const b2 = activeLegionKey === "l2" ? boardData : otherLegionBoard;
+        if (legionCountL1) legionCountL1.textContent = `${countJoinersInBoard(b1)}名`;
+        if (legionCountL2) legionCountL2.textContent = `${countJoinersInBoard(b2)}名`;
       }
 
       // ==================== 戦力均等 自動班分け（ピン固定を尊重しつつ均等配置） ====================
@@ -691,10 +875,15 @@
       function renderAttendanceList() {
         rosterCountLbl.textContent = `名簿 ${rosterMembers.length}名`;
         attendanceListEl.innerHTML = "";
+        updateLegionBadgesUI();
         if (rosterMembers.length === 0) {
           attendanceListEl.innerHTML = `<div style="padding:18px; text-align:center; font-size:0.8rem; color:var(--muted);">都市マップの名簿データを読込中（または未登録）です。</div>`;
           return;
         }
+
+        const hasOtherLegion = isLegionEvent(activeEventKey) && !!otherLegionBoard;
+        const otherLbl = getLegionLabel(getOtherLegionKey(activeLegionKey));
+        const curLbl = getLegionLabel(activeLegionKey);
 
         const filtered = rosterMembers.filter((m) => {
           const st = boardData.statusMap[m.key] || "none";
@@ -710,8 +899,14 @@
         const frag = document.createDocumentFragment();
         filtered.forEach((m) => {
           const st = boardData.statusMap[m.key] || "none";
+          const otherSt = hasOtherLegion ? (otherLegionBoard.statusMap[m.key] || "none") : "none";
+          const inOther = st === "none" && otherSt !== "none";
+
           const row = document.createElement("div");
-          row.className = "att-row" + (st === "join" ? " st-join" : st === "sub" ? " st-sub" : "");
+          row.className =
+            "att-row" +
+            (st === "join" ? " st-join" : st === "sub" ? " st-sub" : "") +
+            (inOther ? " in-other-legion" : "");
           row.addEventListener("click", () => {
             const next = st === "none" ? "join" : st === "join" ? "sub" : "none";
             if (next === "none") {
@@ -719,9 +914,17 @@
               delete boardData.teamAssign[m.key];
               delete boardData.pinnedMap[m.key];
             } else {
+              // もう片方の軍団に登録中なら自動で解除して重複を防止
+              if (hasOtherLegion && otherLegionBoard.statusMap[m.key]) {
+                delete otherLegionBoard.statusMap[m.key];
+                delete otherLegionBoard.teamAssign[m.key];
+                delete otherLegionBoard.pinnedMap[m.key];
+                otherLegionBoard.updatedAt = Date.now();
+                saveBoardToLocal(otherLegionBoard);
+                RBNSuite.showToast(`🔄 ${m.name}さんを ${otherLbl} → ${curLbl} へ移動しました`, "info", 2200);
+              }
               boardData.statusMap[m.key] = next;
               if (next === "join" && boardData.teamAssign[m.key] === undefined) {
-                // 自動で現在最も総力が少ない班へ仮配属
                 runAutoBalance(false);
                 renderAttendanceList();
                 return;
@@ -759,8 +962,19 @@
           info.append(nm, pw);
 
           const badge = document.createElement("span");
-          badge.className = "st-badge" + (st === "join" ? " join" : st === "sub" ? " sub" : "");
-          badge.textContent = st === "join" ? "✅ 参加" : st === "sub" ? "🟡 補欠" : "⬜ 未参加";
+          if (st === "join") {
+            badge.className = "st-badge join";
+            badge.textContent = "✅ 参加";
+          } else if (st === "sub") {
+            badge.className = "st-badge sub";
+            badge.textContent = "🟡 補欠";
+          } else if (inOther) {
+            badge.className = "st-badge other-legion";
+            badge.textContent = `📌 ${otherLbl}:${otherSt === "join" ? "参加" : "補欠"}`;
+          } else {
+            badge.className = "st-badge";
+            badge.textContent = "⬜ 未参加";
+          }
 
           row.append(rank, av, info, badge);
           frag.appendChild(row);
@@ -770,8 +984,51 @@
 
       let lastExportText = "";
 
+      function buildBoardExportText(b) {
+        if (!b) return "";
+        const tCount = Math.min(4, Math.max(2, Number(b.teamCount) || 2));
+        const joiners = rosterMembers.filter((m) => b.statusMap[m.key] === "join");
+        const subs = rosterMembers.filter((m) => b.statusMap[m.key] === "sub");
+        const teams = Array.from({ length: tCount }, (_, i) => ({
+          idx: i,
+          name: b.teamNames[i] || `班${i + 1}`,
+          members: [],
+          totalPower: 0
+        }));
+        joiners.forEach((m) => {
+          let tid = Number(b.teamAssign[m.key]);
+          if (!Number.isInteger(tid) || tid < 0 || tid >= tCount) tid = 0;
+          teams[tid].members.push(m);
+          teams[tid].totalPower += m.power;
+        });
+        teams.forEach((t) => t.members.sort((a, b2) => b2.power - a.power));
+        const totalJoinPower = joiners.reduce((acc, m) => acc + m.power, 0);
+
+        const lines = [
+          `【${b.title || "RBN イベント班分け"}】`,
+          b.note ? `📝 ${b.note}` : "",
+          `参加：${joiners.length}名（総戦力 ${formatPowerShort(totalJoinPower)}）`,
+          ""
+        ].filter((x, idx) => idx === 3 || x !== "");
+
+        teams.forEach((t) => {
+          lines.push(`■ ${t.name}（${t.members.length}名 / 計${formatPowerShort(t.totalPower)}）`);
+          if (t.members.length === 0) {
+            lines.push("  なし");
+          } else {
+            lines.push("  " + t.members.map((m, i) => (i === 0 ? `👑${m.name}` : m.name)).join(" / "));
+          }
+        });
+        if (subs.length > 0) {
+          lines.push("");
+          lines.push(`■ 補欠・未定（${subs.length}名）：${subs.map((m) => m.name).join(" / ")}`);
+        }
+        return lines.join("\n");
+      }
+
       function renderBoard() {
         if (!boardData) return;
+        updateLegionBadgesUI();
         const tCount = Math.min(4, Math.max(2, Number(boardData.teamCount) || 2));
         const joiners = rosterMembers.filter((m) => boardData.statusMap[m.key] === "join");
         const subs = rosterMembers.filter((m) => boardData.statusMap[m.key] === "sub");
@@ -904,27 +1161,7 @@
           subMembersBox.style.display = "none";
         }
 
-        // チャット共有テキスト生成
-        const lines = [
-          `【${boardData.title || "RBN イベント班分け"}】`,
-          boardData.note ? `📝 ${boardData.note}` : "",
-          `参加：${joiners.length}名（総戦力 ${formatPowerShort(totalJoinPower)}）`,
-          ""
-        ].filter((x, idx) => idx === 3 || x !== "");
-
-        teams.forEach((t) => {
-          lines.push(`■ ${t.name}（${t.members.length}名 / 計${formatPowerShort(t.totalPower)}）`);
-          if (t.members.length === 0) {
-            lines.push("  なし");
-          } else {
-            lines.push("  " + t.members.map((m, i) => (i === 0 ? `👑${m.name}` : m.name)).join(" / "));
-          }
-        });
-        if (subs.length > 0) {
-          lines.push("");
-          lines.push(`■ 補欠・未定（${subs.length}名）：${subs.map((m) => m.name).join(" / ")}`);
-        }
-        lastExportText = lines.join("\n");
+        lastExportText = buildBoardExportText(boardData);
       }
 
       // ==================== Firebase 連携（名簿読込 ＆ 班分け共有） ====================
@@ -980,40 +1217,48 @@
           }
         });
 
-        attachBoardSync(activeEventKey);
+        attachBoardSync(activeEventKey, activeLegionKey);
       }
 
-      function attachBoardSync(evKey) {
+      function attachBoardSync(evKey, legionKey) {
         if (!db) return;
-        if (activeBoardRef) {
-          try { activeBoardRef.off(); } catch (_) {}
-          activeBoardRef = null;
-        }
-        const ref = db.ref(`${DB_ROOT}/${evKey}`);
-        activeBoardRef = ref;
-        ref.on("value", (snap) => {
-          syncPill.textContent = "🟢 Firebase同期中";
-          syncPill.classList.remove("offline");
-          const val = snap.val();
-          if (val && typeof val === "object" && Number(val.updatedAt) >= Number(boardData?.updatedAt || 0)) {
-            boardData = {
-              ...createDefaultBoard(evKey),
-              ...val,
-              eventKey: evKey,
-              statusMap: val.statusMap || {},
-              teamAssign: val.teamAssign || {},
-              pinnedMap: val.pinnedMap || {},
-              teamNames: Array.isArray(val.teamNames) ? val.teamNames : createDefaultBoard(evKey).teamNames
-            };
-            saveCurrentBoardLocal();
-            syncConfigInputs();
-            renderAttendanceList();
-            renderBoard();
-          }
-        }, () => {
-          syncPill.textContent = "⚪ ローカル動作";
-          syncPill.classList.add("offline");
+        activeBoardRefs.forEach((r) => {
+          try { r.off(); } catch (_) {}
         });
+        activeBoardRefs = [];
+
+        const bindSingleRef = (targetEvKey, targetLegionKey, isPrimary) => {
+          const storageKey = getBoardStorageKey(targetEvKey, targetLegionKey);
+          const ref = db.ref(`${DB_ROOT}/${storageKey}`);
+          activeBoardRefs.push(ref);
+          ref.on("value", (snap) => {
+            syncPill.textContent = "🟢 Firebase同期中";
+            syncPill.classList.remove("offline");
+            const val = snap.val();
+            if (!val || typeof val !== "object") return;
+            const currentObj = isPrimary ? boardData : otherLegionBoard;
+            if (Number(val.updatedAt) >= Number(currentObj?.updatedAt || 0)) {
+              const norm = normalizeLoadedBoard(targetEvKey, targetLegionKey, val);
+              saveBoardToLocal(norm);
+              if (isPrimary) {
+                boardData = norm;
+                syncConfigInputs();
+              } else {
+                otherLegionBoard = norm;
+              }
+              renderAttendanceList();
+              renderBoard();
+            }
+          }, () => {
+            syncPill.textContent = "⚪ ローカル動作";
+            syncPill.classList.add("offline");
+          });
+        };
+
+        bindSingleRef(evKey, legionKey, true);
+        if (isLegionEvent(evKey)) {
+          bindSingleRef(evKey, getOtherLegionKey(legionKey), false);
+        }
       }
 
       function syncConfigInputs() {
@@ -1023,27 +1268,51 @@
         renderTeamNameInputs();
       }
 
-      function switchEvent(evKey) {
-        activeEventKey = EVENT_PRESETS[evKey] ? evKey : "canyon";
+      function switchEvent(evKey, legionKey = null) {
+        activeEventKey = EVENT_PRESETS[evKey] ? evKey : "tri_alliance";
+        if (isLegionEvent(activeEventKey)) {
+          activeLegionKey = legionKey === "l2" ? "l2" : legionKey === "l1" ? "l1" : activeLegionKey;
+        } else {
+          activeLegionKey = "l1";
+        }
+
         document.querySelectorAll("#eventTabs button[data-ev]").forEach((b) => {
           b.classList.toggle("active", b.dataset.ev === activeEventKey);
         });
+
         const allLocal = loadAllLocalBoards();
-        boardData = allLocal[activeEventKey]
-          ? { ...createDefaultBoard(activeEventKey), ...allLocal[activeEventKey] }
-          : createDefaultBoard(activeEventKey);
+        const curKey = getBoardStorageKey(activeEventKey, activeLegionKey);
+        boardData = normalizeLoadedBoard(activeEventKey, activeLegionKey, allLocal[curKey]);
+
+        if (isLegionEvent(activeEventKey)) {
+          const otherLk = getOtherLegionKey(activeLegionKey);
+          const otherKey = getBoardStorageKey(activeEventKey, otherLk);
+          otherLegionBoard = normalizeLoadedBoard(activeEventKey, otherLk, allLocal[otherKey]);
+        } else {
+          otherLegionBoard = null;
+        }
+
         syncConfigInputs();
         renderAttendanceList();
         renderBoard();
-        attachBoardSync(activeEventKey);
+        attachBoardSync(activeEventKey, activeLegionKey);
       }
 
       // ==================== イベントバインド ====================
       document.getElementById("eventTabs").addEventListener("click", (e) => {
         const btn = e.target.closest("button[data-ev]");
         if (!btn) return;
-        switchEvent(btn.dataset.ev);
+        switchEvent(btn.dataset.ev, "l1");
       });
+
+      const legionTabsEl = document.getElementById("legionTabs");
+      if (legionTabsEl) {
+        legionTabsEl.addEventListener("click", (e) => {
+          const btn = e.target.closest("button[data-legion]");
+          if (!btn || !isLegionEvent(activeEventKey)) return;
+          switchEvent(activeEventKey, btn.dataset.legion);
+        });
+      }
 
       evTitleInput.addEventListener("input", () => {
         boardData.title = evTitleInput.value;
@@ -1078,16 +1347,24 @@
 
       document.getElementById("top30JoinBtn").addEventListener("click", () => {
         if (rosterMembers.length === 0) return;
-        rosterMembers.slice(0, 30).forEach((m) => {
+        const hasOther = isLegionEvent(activeEventKey) && !!otherLegionBoard;
+        const available = rosterMembers.filter((m) => !hasOther || !otherLegionBoard.statusMap[m.key]);
+        available.slice(0, 30).forEach((m) => {
           boardData.statusMap[m.key] = "join";
         });
         runAutoBalance(false);
         renderAttendanceList();
-        RBNSuite.showToast("⭐ 上位30名を参加にして自動班分けしました", "ok");
+        RBNSuite.showToast(
+          hasOther
+            ? `⭐ 他軍団の未登録者から上位${Math.min(30, available.length)}名を参加にして自動班分けしました`
+            : "⭐ 上位30名を参加にして自動班分けしました",
+          "ok"
+        );
       });
 
       document.getElementById("clearAttBtn").addEventListener("click", () => {
-        if (!confirm("このイベントの出欠チェックと班分けをすべてクリアしますか？")) return;
+        const scopeName = isLegionEvent(activeEventKey) ? `この軍団（${getLegionLabel(activeLegionKey)}）` : "このイベント";
+        if (!confirm(`${scopeName}の出欠チェックと班分けをすべてクリアしますか？`)) return;
         boardData.statusMap = {};
         boardData.teamAssign = {};
         boardData.pinnedMap = {};
@@ -1107,29 +1384,64 @@
         RBNSuite.showToast(ok ? "📋 班分け表をクリップボードにコピーしました！" : "コピーに失敗しました", ok ? "ok" : "error");
       });
 
+      if (copyAllLegionsBtn) {
+        copyAllLegionsBtn.addEventListener("click", async () => {
+          if (!isLegionEvent(activeEventKey)) return;
+          const b1 = activeLegionKey === "l1" ? boardData : otherLegionBoard;
+          const b2 = activeLegionKey === "l2" ? boardData : otherLegionBoard;
+          const combined = [buildBoardExportText(b1), "", "━━━━━━━━━━━━", "", buildBoardExportText(b2)].join("\n");
+          const ok = await RBNSuite.safeCopyText(combined);
+          RBNSuite.showToast(ok ? "📋 軍団1＋軍団2の班分け表をまとめてコピーしました！" : "コピーに失敗しました", ok ? "ok" : "error");
+        });
+      }
+
       document.getElementById("publishBoardBtn").addEventListener("click", () => {
         const pass = adminPassInput.value.trim();
         if (pass !== ADMIN_PASSCODE) {
           return alert("幹部パスコードが正しくありません。");
         }
         if (!db) return alert("Firebaseに接続できていません。");
-        const payload = {
+
+        const nowTs = Date.now();
+        const mkPayload = (b) => ({
           editPin: ADMIN_PASSCODE,
-          eventKey: boardData.eventKey,
-          title: boardData.title,
-          note: boardData.note,
-          teamCount: boardData.teamCount,
-          teamNames: boardData.teamNames,
-          statusMap: boardData.statusMap,
-          teamAssign: boardData.teamAssign,
-          pinnedMap: boardData.pinnedMap,
-          updatedAt: Date.now()
-        };
-        db.ref(`${DB_ROOT}/${boardData.eventKey}`).set(payload).then(() => {
-          boardData = { ...payload };
-          saveCurrentBoardLocal();
+          eventKey: b.eventKey,
+          baseEventKey: b.baseEventKey || activeEventKey,
+          legionKey: b.legionKey || null,
+          title: b.title,
+          note: b.note,
+          teamCount: b.teamCount,
+          teamNames: b.teamNames,
+          statusMap: b.statusMap || {},
+          teamAssign: b.teamAssign || {},
+          pinnedMap: b.pinnedMap || {},
+          updatedAt: nowTs
+        });
+
+        const writes = [];
+        const pCur = mkPayload(boardData);
+        writes.push(db.ref(`${DB_ROOT}/${boardData.eventKey}`).set(pCur));
+
+        let pOther = null;
+        if (isLegionEvent(activeEventKey) && otherLegionBoard) {
+          pOther = mkPayload(otherLegionBoard);
+          writes.push(db.ref(`${DB_ROOT}/${otherLegionBoard.eventKey}`).set(pOther));
+        }
+
+        Promise.all(writes).then(() => {
+          boardData = { ...pCur };
+          saveBoardToLocal(boardData);
+          if (pOther) {
+            otherLegionBoard = { ...pOther };
+            saveBoardToLocal(otherLegionBoard);
+          }
+          renderAttendanceList();
           renderBoard();
-          RBNSuite.showToast("☁️ 班分けボードを同盟全員へ配信しました！", "ok", 3200);
+          RBNSuite.showToast(
+            pOther ? "☁️ 軍団1・軍団2の班分けボードを同盟全員へ配信しました！" : "☁️ 班分けボードを同盟全員へ配信しました！",
+            "ok",
+            3200
+          );
         }).catch((err) => {
           alert("Firebase書き込みエラー（event_squad_boards のルール設定を確認してください）：" + err.message);
         });
@@ -1144,7 +1456,7 @@
       if (titleEl) RBNSuite.attachTitleShowerEasterEgg(titleEl);
       RBNSuite.ensureMemberAvatarsLoaded(false);
 
-      switchEvent("canyon");
+      switchEvent("tri_alliance", "l1");
       initFirebaseAndRoster();
     })();
   </script>
