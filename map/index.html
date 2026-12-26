@@ -1532,17 +1532,55 @@
       font-size: 11.5px;
     }
     .ocr-crop-preview-canvas-wrap {
-      max-height: 300px;
+      max-height: 440px;
       overflow: auto;
       border-radius: 8px;
       border: 1px solid var(--border);
       background: #020617;
       text-align: center;
+      position: relative;
     }
     .ocr-crop-preview-canvas-wrap canvas {
       max-width: 100%;
       height: auto;
       display: inline-block;
+      cursor: grab;
+      touch-action: pan-y;
+    }
+    .ocr-crop-preview-canvas-wrap canvas.touch-drag-on {
+      touch-action: none;
+    }
+    .ocr-crop-preview-canvas-wrap canvas.dragging {
+      cursor: grabbing;
+    }
+    .ocr-crop-preview-canvas-wrap canvas.tap-place {
+      cursor: crosshair;
+    }
+    .ocr-crop-preview-hint {
+      font-size: 11px;
+      color: #94a3b8;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .ocr-crop-mode-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-size: 10.5px;
+      font-weight: 700;
+      background: rgba(56, 189, 248, 0.16);
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      color: #7dd3fc;
+    }
+    .ocr-crop-mode-badge.single {
+      background: rgba(250, 204, 21, 0.16);
+      border-color: rgba(250, 204, 21, 0.65);
+      color: #fde047;
     }
     @media (max-width: 680px) {
       .ocr-row-main {
@@ -1900,7 +1938,11 @@
             <button type="button" class="roster-filter-pill" data-ocr-filter="matched">✅ 継続のみ</button>
           </div>
           <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
-            <button id="ocrToggleCropPreviewBtn" type="button" style="padding:4px 8px; font-size:11.5px;" title="元スクショ上の切り抜き枠を目視確認・一括微調整">🎯 枠プレビュー＆微調整</button>
+            <label style="display:inline-flex; align-items:center; gap:5px; padding:4px 8px; border-radius:6px; border:1px solid rgba(251, 191, 36, 0.55); background:rgba(251, 191, 36, 0.12); font-size:11.5px; font-weight:700; color:#fde68a; cursor:pointer; user-select:none;" title="ONにすると全メンバーを一括で「旧アイコン維持」に切り替えます（OFFで新アイコンに戻せます）">
+              <input id="ocrForceAllOldIconsChk" type="checkbox" style="width:14px; height:14px; accent-color:#f59e0b; cursor:pointer;" />
+              <span>↩️ 全員旧アイコン維持</span>
+            </label>
+            <button id="ocrToggleCropPreviewBtn" type="button" style="padding:4px 8px; font-size:11.5px;" title="元スクショ上の切り抜き枠を目視確認・一括/個別微調整">🎯 枠プレビュー＆微調整</button>
             <button id="ocrAddManualRowBtn" type="button" style="padding:4px 8px; font-size:11.5px;">＋ 行を手動追加</button>
             <button id="ocrReMatchBtn" type="button" style="padding:4px 8px; font-size:11.5px;" title="名前を修正した後に既存名簿と再照合します">🔄 名前を再照合</button>
           </div>
@@ -1911,16 +1953,24 @@
             <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
               <strong style="color:#7dd3fc;">🎯 切り抜き枠プレビュー</strong>
               <select id="ocrCropPreviewImgSel" style="padding:3px 6px; font-size:11.5px;"></select>
+              <select id="ocrCropPreviewRowSel" style="padding:3px 6px; font-size:11.5px; max-width:190px;" title="調整する対象（全体または個別メンバー）を選択"></select>
+              <span id="ocrCropDetectInfo" style="font-size:10.5px; color:#94a3b8;"></span>
             </div>
             <div style="display:flex; align-items:center; gap:4px; flex-wrap:wrap;">
-              <span style="color:var(--muted);">一括調整:</span>
+              <span id="ocrCropModeBadge" class="ocr-crop-mode-badge">🌐 全枠一括</span>
               <button id="ocrNudgeAllUpBtn" type="button" style="padding:3px 7px; font-size:11px;">▲上</button>
               <button id="ocrNudgeAllDownBtn" type="button" style="padding:3px 7px; font-size:11px;">▼下</button>
               <button id="ocrNudgeAllLeftBtn" type="button" style="padding:3px 7px; font-size:11px;">◀左</button>
               <button id="ocrNudgeAllRightBtn" type="button" style="padding:3px 7px; font-size:11px;">▶右</button>
               <button id="ocrSizeAllUpBtn" type="button" style="padding:3px 7px; font-size:11px;">＋枠大</button>
               <button id="ocrSizeAllDownBtn" type="button" style="padding:3px 7px; font-size:11px;">－枠小</button>
+              <button id="ocrTapPlaceToggleBtn" type="button" style="padding:3px 7px; font-size:11px;" title="ONにすると、選んだ人の枠を画像上のタップ位置へ一発移動できます">📍 タップ配置</button>
+              <button id="ocrTouchDragToggleBtn" type="button" style="padding:3px 7px; font-size:11px;" title="スマホで枠を指ドラッグするときにON（OFF時は縦スクロール優先）">✋ 指ドラッグ</button>
+              <button id="ocrCropResetBtn" type="button" style="padding:3px 7px; font-size:11px;" title="選択中（または全体）のズレ修正を元に戻す">↺ 戻す</button>
             </div>
+          </div>
+          <div class="ocr-crop-preview-hint">
+            <span>💡 <strong>枠を直接ドラッグ</strong>で1つずつ移動・<strong>右下の黄ハンドル</strong>でサイズ変更できます。枠タップで個別選択（選択中はボタンもその1人だけ動きます）。</span>
           </div>
           <div class="ocr-crop-preview-canvas-wrap">
             <canvas id="ocrCropPreviewCanvas"></canvas>
@@ -5246,6 +5296,9 @@
     let ocrActiveFilter = "attention";
     let ocrRowSeq = 1;
     let ocrLoadedImages = []; // 解析時の元画像(Image)を保持（STEP2上下微調整の再クロップ用）
+    let ocrDetectedCardsByImgIdx = []; // 各画像で自動検出した行カード範囲（プレビュー可視化用）
+    let ocrSelectedCropRowKey = null; // プレビュー上で個別選択中の行キー（null＝この画像の全枠一括）
+    let ocrTapPlaceMode = false; // タップ位置へ選択枠の中心を一発配置するモード
 
     function normalizeMemberNameKey(name) {
       return String(name || "")
@@ -5532,7 +5585,8 @@
     }
 
     // Kingshot「同盟ランキング」等の行カード自体を左右の余白背景色との差分で直接検出する
-    // （金・青・銅・緑の特別色カード、白背景アイコン、1行だけのトリミング画像でも完全にズレゼロでカード位置を特定）
+    // ・カード下の暗い茶色ドロップシャドウは除外（明度＋色相分離）してカード同士の結合を完全防止
+    // ・サボテン/檻など装飾フレームが上下にはみ出すアバター列(17%〜35%)を除いて走査するため境界が超くっきり
     function detectRankingRowCards(img) {
       const imgW = img.naturalWidth || img.width;
       const imgH = img.naturalHeight || img.height;
@@ -5555,21 +5609,19 @@
         return null;
       }
 
-      const lx1 = Math.max(0, Math.min(cw - 1, Math.round(cw * 0.016)));
-      const lx2 = Math.max(0, Math.min(cw - 1, Math.round(cw * 0.022)));
-      const rx1 = Math.max(0, Math.min(cw - 1, Math.round(cw * 0.978)));
-      const rx2 = Math.max(0, Math.min(cw - 1, Math.round(cw * 0.984)));
+      const lx1 = Math.max(0, Math.min(cw - 1, Math.round(cw * 0.017)));
+      const lx2 = Math.max(0, Math.min(cw - 1, Math.round(cw * 0.023)));
+      const rx1 = Math.max(0, Math.min(cw - 1, Math.round(cw * 0.977)));
+      const rx2 = Math.max(0, Math.min(cw - 1, Math.round(cw * 0.983)));
 
-      const NUM_SAMPLES = 26;
-      const sampleXs = [];
-      for (let k = 0; k < NUM_SAMPLES; k++) {
-        sampleXs.push(Math.round(cw * (0.06 + (0.88 * k) / (NUM_SAMPLES - 1))));
-      }
-
-      const isCardRow = new Uint8Array(ch);
-      const gutterR = new Float32Array(ch);
-      const gutterG = new Float32Array(ch);
-      const gutterB = new Float32Array(ch);
+      // まず全行の左右余白（ガター）色を収集し、リスト領域の代表的なベージュ余白色（中央値）を推定
+      const rowLR = new Float32Array(ch);
+      const rowLG = new Float32Array(ch);
+      const rowLB = new Float32Array(ch);
+      const rowRR = new Float32Array(ch);
+      const rowRG = new Float32Array(ch);
+      const rowRB = new Float32Array(ch);
+      const gRs = [], gGs = [], gBs = [];
 
       for (let y = 0; y < ch; y++) {
         const base = y * cw * 4;
@@ -5577,55 +5629,103 @@
         const iL2 = base + lx2 * 4;
         const iR1 = base + rx1 * 4;
         const iR2 = base + rx2 * 4;
-
         const lr = (data[iL1] + data[iL2]) * 0.5;
         const lg = (data[iL1 + 1] + data[iL2 + 1]) * 0.5;
         const lb = (data[iL1 + 2] + data[iL2 + 2]) * 0.5;
-
         const rr = (data[iR1] + data[iR2]) * 0.5;
         const rg = (data[iR1 + 1] + data[iR2 + 1]) * 0.5;
         const rb = (data[iR1 + 2] + data[iR2 + 2]) * 0.5;
+        rowLR[y] = lr; rowLG[y] = lg; rowLB[y] = lb;
+        rowRR[y] = rr; rowRG[y] = rg; rowRB[y] = rb;
 
-        const gr = (lr + rr) * 0.5;
-        const gg = (lg + rg) * 0.5;
-        const gb = (lb + rb) * 0.5;
+        const lrDiff = Math.abs(lr - rr) + Math.abs(lg - rg) + Math.abs(lb - rb);
+        const luma = 0.299 * ((lr + rr) * 0.5) + 0.587 * ((lg + rg) * 0.5) + 0.114 * ((lb + rb) * 0.5);
+        if (lrDiff <= 28 && luma >= 120 && luma <= 235) {
+          gRs.push((lr + rr) * 0.5);
+          gGs.push((lg + rg) * 0.5);
+          gBs.push((lb + rb) * 0.5);
+        }
+      }
+
+      const globalGR = gRs.length > 0 ? computeMedian(gRs) : 210;
+      const globalGG = gGs.length > 0 ? computeMedian(gGs) : 184;
+      const globalGB = gBs.length > 0 ? computeMedian(gBs) : 162;
+
+      // 装飾フレームが上下にはみ出しやすいアバター列(17%〜35%)を避け、
+      // 順位欄(6%〜15%)と名前〜総力欄(38%〜93%)の計28点をサンプリング
+      const sampleXs = [];
+      for (let k = 0; k < 4; k++) {
+        sampleXs.push(Math.round(cw * (0.06 + (0.09 * k) / 3)));
+      }
+      for (let k = 0; k < 24; k++) {
+        sampleXs.push(Math.round(cw * (0.38 + (0.55 * k) / 23)));
+      }
+      const NUM_SAMPLES = sampleXs.length;
+
+      const isCardRow = new Uint8Array(ch);
+      const gutterR = new Float32Array(ch);
+      const gutterG = new Float32Array(ch);
+      const gutterB = new Float32Array(ch);
+
+      for (let y = 0; y < ch; y++) {
+        const lr = rowLR[y], lg = rowLG[y], lb = rowLB[y];
+        const rr = rowRR[y], rg = rowRG[y], rb = rowRB[y];
+        const lrDiff = Math.abs(lr - rr) + Math.abs(lg - rg) + Math.abs(lb - rb);
+
+        let gr, gg, gb;
+        if (lrDiff <= 42) {
+          gr = (lr + rr) * 0.5;
+          gg = (lg + rg) * 0.5;
+          gb = (lb + rb) * 0.5;
+        } else {
+          // 片側だけ切り詰め・異物がある場合は代表ガター色に近い方を採用
+          const dL = Math.abs(lr - globalGR) + Math.abs(lg - globalGG) + Math.abs(lb - globalGB);
+          const dR = Math.abs(rr - globalGR) + Math.abs(rg - globalGG) + Math.abs(rb - globalGB);
+          if (Math.min(dL, dR) > 35) {
+            isCardRow[y] = 0;
+            continue;
+          }
+          if (dL <= dR) { gr = lr; gg = lg; gb = lb; }
+          else { gr = rr; gg = rg; gb = rb; }
+        }
+
         gutterR[y] = gr;
         gutterG[y] = gg;
         gutterB[y] = gb;
 
-        const lrDiff = Math.abs(lr - rr) + Math.abs(lg - rg) + Math.abs(lb - rb);
         const gLuma = 0.299 * gr + 0.587 * gg + 0.114 * gb;
-
-        // 上部の暗いヘッダー帯（同盟ランキング・タブ帯など）や左右非対称行を除外
-        if (gLuma < 110 || lrDiff > 38) {
+        // 上部の暗いヘッダー帯（同盟ランキング・タブ帯など）を除外
+        if (gLuma < 115) {
           isCardRow[y] = 0;
           continue;
         }
 
-        let diffCnt = 0;
+        const base = y * cw * 4;
+        let cardPxCnt = 0;
         for (let k = 0; k < NUM_SAMPLES; k++) {
           const idx = base + sampleXs[k] * 4;
-          const d = Math.abs(data[idx] - gr) + Math.abs(data[idx + 1] - gg) + Math.abs(data[idx + 2] - gb);
-          if (d >= 18) diffCnt++;
-        }
-        isCardRow[y] = (diffCnt / NUM_SAMPLES) >= 0.52 ? 1 : 0;
-      }
-
-      // カード内部の極小ノイズ隙間（最大3px）を穴埋め
-      const maxHole = Math.max(2, Math.round(cw * 0.005));
-      let gapStart = -1;
-      for (let y = 0; y < ch; y++) {
-        if (isCardRow[y] === 0) {
-          if (gapStart < 0) gapStart = y;
-        } else if (gapStart >= 0) {
-          if (gapStart > 0 && y - gapStart <= maxHole) {
-            for (let g = gapStart; g < y; g++) isCardRow[g] = 1;
+          const r = data[idx];
+          const g = data[idx + 1];
+          const b = data[idx + 2];
+          const pLuma = 0.299 * r + 0.587 * g + 0.114 * b;
+          const dLuma = pLuma - gLuma;
+          // 輝度シフトを除いた純粋な色相・彩度差（茶色ドロップシャドウは dLuma < 0 かつ chromaDiff < 12 のため確実に除外！）
+          const chromaDiff = Math.abs((r - dLuma) - gr) + Math.abs((g - dLuma) - gg) + Math.abs((b - dLuma) - gb);
+          if (dLuma >= 12 || chromaDiff >= 24) {
+            cardPxCnt++;
           }
-          gapStart = -1;
+        }
+        isCardRow[y] = (cardPxCnt / NUM_SAMPLES) >= 0.54 ? 1 : 0;
+      }
+
+      // カード内部の1pxノイズのみ穴埋め（2px以上の隙間は絶対に結合しない＝カード同士の合体を完全防止！）
+      for (let y = 1; y < ch - 1; y++) {
+        if (isCardRow[y] === 0 && isCardRow[y - 1] === 1 && isCardRow[y + 1] === 1) {
+          isCardRow[y] = 1;
         }
       }
 
-      // 連続したカード帯 [yTop, yBot] を抽出
+      // 連続したカード本体帯 [yTop, yBot] を抽出
       const rawRuns = [];
       let startY = -1;
       for (let y = 0; y <= ch; y++) {
@@ -5638,8 +5738,8 @@
         }
       }
 
-      const minFullH = cw * 0.115;
-      const maxFullH = cw * 0.275;
+      const minFullH = cw * 0.105;
+      const maxFullH = cw * 0.265;
       const fullRuns = rawRuns.filter((r) => r.h >= minFullH && r.h <= maxFullH);
       if (fullRuns.length === 0) return null;
 
@@ -5650,18 +5750,19 @@
         const touchesTop = r.yTop <= 3;
         const touchesBot = r.yBot >= ch - 4;
         if (r.h >= medFullH * 0.72 && r.h <= medFullH * 1.28) {
+          // ドロップシャドウを除外済みの純粋なカード本体なので、垂直中央は厳密に 0.500！
           keptCards.push({
             yTop: r.yTop,
             yBot: r.yBot,
             fullH: r.h,
-            trueCy: r.yTop + r.h * 0.482,
+            trueCy: r.yTop + r.h * 0.500,
             isClipped: false
           });
-        } else if (fullRuns.length >= 2 && (touchesTop || touchesBot) && r.h >= medFullH * 0.58 && r.h < medFullH * 0.88) {
+        } else if (fullRuns.length >= 2 && (touchesTop || touchesBot) && r.h >= medFullH * 0.55 && r.h < medFullH * 0.88) {
           // 上端または下端でわずかに見切れた行カードは中央値高さから真の中心を復元
           const trueCy = touchesTop
-            ? (r.yBot - medFullH) + medFullH * 0.482
-            : r.yTop + medFullH * 0.482;
+            ? (r.yBot - medFullH) + medFullH * 0.500
+            : r.yTop + medFullH * 0.500;
           keptCards.push({
             yTop: r.yTop,
             yBot: r.yBot,
@@ -5730,7 +5831,7 @@
       const cardWPx = cardRightPx - cardLeftPx;
       const medCardHPx = medFullH / scale;
       const expectedCx = cardLeftPx + cardWPx * 0.250;
-      const expectedSide = Math.min(cardWPx * 0.140, medCardHPx * 0.77);
+      const expectedSide = Math.min(cardWPx * 0.140, medCardHPx * 0.80);
 
       const cards = keptCards.map((c) => ({
         yTop: c.yTop / scale,
@@ -5854,25 +5955,46 @@
 
       // ★ 優先メソッド：Kingshotの行カード枠そのものをピクセル検出してアイコン位置を完全ロック
       const cardInfo = detectRankingRowCards(imgEl);
+      ocrDetectedCardsByImgIdx[imgIdx] = cardInfo ? cardInfo.cards : [];
       if (cardInfo && cardInfo.cards.length > 0) {
         const { cards, cardWPx, medCardHPx, expectedCx, expectedSide } = cardInfo;
         const validAi = withRect.filter((e) => e.cx !== null && e.cy !== null && e.side >= 14);
         const roughCx = validAi.length > 0 ? computeMedian(validAi.map((v) => v.cx)) : expectedCx;
         const roughSide = validAi.length > 0 ? computeMedian(validAi.map((v) => v.side)) : expectedSide;
 
-        // 水平位置：同盟ランキングの標準アバター列（カード左端から25.0%）と一致していれば完全ロック！
-        // 別画面（アイコン列が左端など）の場合は従来Blob検出のX座標を採用しつつYだけカード中央へロック
-        const isStandardRankingLayout = validAi.length === 0 || Math.abs(roughCx - expectedCx) <= cardWPx * 0.11;
+        // 水平位置：同盟ランキングのカード比率なら基本は完全固定（カード左端から25.0%）
+        // ※AIが3行以上で安定して別位置(±14%超)を返した非ランキング画面のみBlob検出へフォールバック
+        const aiCxSpread = validAi.length >= 3
+          ? Math.max(...validAi.map((v) => v.cx)) - Math.min(...validAi.map((v) => v.cx))
+          : Infinity;
+        const isClearlyOtherLayout = validAi.length >= 3 && aiCxSpread <= cardWPx * 0.04 && Math.abs(roughCx - expectedCx) > cardWPx * 0.14;
         let lockedCx = expectedCx;
         let lockedSide = expectedSide;
-        if (!isStandardRankingLayout) {
+        if (isClearlyOtherLayout) {
           const blobRes = detectIconBlobsInColumn(imgEl, roughCx, roughSide);
           lockedCx = blobRes.refinedCx;
           lockedSide = Math.min(blobRes.refinedSide, medCardHPx * 0.80);
         }
 
-        // エントリを上から下へ正確に並べる（AIのY座標差が明確ならY優先、無ければ元スライス順）
+        // エントリを上から下へ正確に並べる：
+        // 総力ランキングは必ず総力降順のため、8割以上に総力があり降順傾向なら「総力降順」を最優先（AIのiconBox乱れを完全無効化！）
+        const positivePowers = withRect.filter((e) => (e.power || 0) > 0);
+        let descPairs = 0, totalPairs = 0;
+        for (let k = 1; k < withRect.length; k++) {
+          if (withRect[k - 1].power > 0 && withRect[k].power > 0) {
+            totalPairs++;
+            if (withRect[k - 1].power >= withRect[k].power) descPairs++;
+          }
+        }
+        const usePowerDescOrder =
+          withRect.length >= 2 &&
+          positivePowers.length >= Math.ceil(withRect.length * 0.8) &&
+          (totalPairs === 0 || descPairs / totalPairs >= 0.7);
+
         const ordered = [...withRect].sort((a, b) => {
+          if (usePowerDescOrder && a.power > 0 && b.power > 0 && a.power !== b.power) {
+            return b.power - a.power;
+          }
           if (a.cy !== null && b.cy !== null && Math.abs(a.cy - b.cy) > medCardHPx * 0.30) {
             return a.cy - b.cy;
           }
@@ -6629,6 +6751,12 @@
         b.classList.toggle("active", b.dataset.ocrFilter === ocrActiveFilter);
       });
 
+      // 全員旧アイコン維持スイッチの同期
+      const forceOldChk = document.getElementById("ocrForceAllOldIconsChk");
+      if (forceOldChk) {
+        forceOldChk.checked = ocrReviewRows.length > 0 && ocrReviewRows.every((r) => r.iconMode === "old");
+      }
+
       // 総力降順で表示用順位を計算
       const sortedRows = [...ocrReviewRows].sort((a, b) => (Number(b.power) || 0) - (Number(a.power) || 0));
 
@@ -6765,7 +6893,16 @@
             });
             return nb;
           };
-          nudgeWrap.append(mkNudge("▲", -6), mkNudge("▼", 6));
+          const focusPreviewBtn = document.createElement("button");
+          focusPreviewBtn.type = "button";
+          focusPreviewBtn.className = "ocr-nudge-btn";
+          focusPreviewBtn.textContent = "🎯";
+          focusPreviewBtn.title = "プレビューでこの人の緑枠を直接ドラッグ調整";
+          focusPreviewBtn.addEventListener("click", (e) => {
+            e.stopPropagation();
+            focusRowInCropPreview(row.rowKey);
+          });
+          nudgeWrap.append(mkNudge("▲", -6), mkNudge("▼", 6), focusPreviewBtn);
           avCol.appendChild(nudgeWrap);
         }
 
@@ -6954,6 +7091,9 @@
         const orderedKeys = [];
         let totalRawRows = 0;
         ocrLoadedImages = [];
+        ocrDetectedCardsByImgIdx = [];
+        ocrSelectedCropRowKey = null;
+        ocrTapPlaceMode = false;
 
         const existingNamed = getExistingNamedMembers();
         const rosterHints = existingNamed.map((m) => m.name);
@@ -7050,12 +7190,18 @@
               if (fKey && normalizeMemberNameFuzzy(prev.name) === fKey && Math.abs((prev.power || 0) - power) <= Math.max(prev.power, power) * 0.05) {
                 return true;
               }
+              // 同一スクショの2分割オーバーラップで総力(6桁以上)が完全一致した別表記重複も確実に統合
+              if (power >= 100000 && prev.power === power) {
+                return true;
+              }
               return false;
             });
             if (dupIdx >= 0) {
               const prev = bucket[dupIdx];
               if (power > prev.power) prev.power = power;
-              if (!existingExactSet.has(normalizeMemberNameKey(prev.name)) && existingExactSet.has(normalizeMemberNameKey(name))) {
+              const prevExact = existingExactSet.has(normalizeMemberNameKey(prev.name));
+              const curExact = existingExactSet.has(normalizeMemberNameKey(name));
+              if ((!prevExact && curExact) || (!prevExact && !curExact && name.length > prev.name.length)) {
                 prev.name = name;
               }
               if (pxRect && (!prev.pxRect || sliceCleanScore > prev.sliceCleanScore)) {
@@ -7371,6 +7517,42 @@
       });
     }
 
+    const ocrForceAllOldIconsChk = document.getElementById("ocrForceAllOldIconsChk");
+    if (ocrForceAllOldIconsChk) {
+      ocrForceAllOldIconsChk.addEventListener("change", () => {
+        const useAllOld = !!ocrForceAllOldIconsChk.checked;
+        const existingById = new Map(getExistingNamedMembers().map((m) => [m.id, m]));
+        let keptOldCnt = 0;
+        let restoredNewCnt = 0;
+
+        ocrReviewRows.forEach((row) => {
+          const oldM = row.linkedOldId != null ? existingById.get(row.linkedOldId) : null;
+          if (useAllOld) {
+            row.iconMode = "old";
+            if (oldM && oldM.icon) keptOldCnt++;
+          } else {
+            if (row.newIcon) {
+              row.iconMode = "new";
+              restoredNewCnt++;
+            } else if (oldM && oldM.icon) {
+              row.iconMode = "old";
+            } else {
+              row.iconMode = "none";
+            }
+          }
+        });
+
+        renderOcrStep2UI();
+        RBNSuite.showToast(
+          useAllOld
+            ? `↩️ 全員を一括で「旧アイコン維持」にしました（既存アイコン保持: ${keptOldCnt}名）`
+            : `🖼️ 新アイコン自動取得モードに戻しました（新アイコン: ${restoredNewCnt}名）`,
+          "info",
+          2600
+        );
+      });
+    }
+
     if (ocrReMatchBtn) {
       ocrReMatchBtn.addEventListener("click", rematchOcrRowsByName);
     }
@@ -7437,7 +7619,106 @@
     const ocrCropPreviewBox = document.getElementById("ocrCropPreviewBox");
     const ocrToggleCropPreviewBtn = document.getElementById("ocrToggleCropPreviewBtn");
     const ocrCropPreviewImgSel = document.getElementById("ocrCropPreviewImgSel");
+    const ocrCropPreviewRowSel = document.getElementById("ocrCropPreviewRowSel");
+    const ocrCropDetectInfo = document.getElementById("ocrCropDetectInfo");
+    const ocrCropModeBadge = document.getElementById("ocrCropModeBadge");
+    const ocrTapPlaceToggleBtn = document.getElementById("ocrTapPlaceToggleBtn");
+    const ocrTouchDragToggleBtn = document.getElementById("ocrTouchDragToggleBtn");
+    const ocrCropResetBtn = document.getElementById("ocrCropResetBtn");
     const ocrCropPreviewCanvas = document.getElementById("ocrCropPreviewCanvas");
+
+    let ocrCropDragState = null; // { mode: 'move' | 'resize', row, startImgX, startImgY, origDx, origDy, origSize, moved }
+    let ocrTouchDragEnabled = false;
+
+    function getCurrentPreviewImgIdx() {
+      return Number(ocrCropPreviewImgSel?.value || 0);
+    }
+
+    function getRowsForPreviewImg(imgIdx) {
+      return ocrReviewRows
+        .filter((r) => r.cropMeta && r.cropMeta.imgIdx === imgIdx)
+        .sort((a, b) => (a.cropMeta.cy + (a.cropMeta.dyOffset || 0)) - (b.cropMeta.cy + (b.cropMeta.dyOffset || 0)));
+    }
+
+    function recropSingleOcrRow(row) {
+      if (!row || !row.cropMeta) return false;
+      const srcImg = ocrLoadedImages[row.cropMeta.imgIdx];
+      if (!srcImg) return false;
+      const nextData = cropIconByPixelCenter(
+        srcImg,
+        row.cropMeta.cx + (row.cropMeta.dxOffset || 0),
+        row.cropMeta.cy + (row.cropMeta.dyOffset || 0),
+        Math.max(12, row.cropMeta.side + (row.cropMeta.sizeOffset || 0))
+      );
+      if (nextData) {
+        row.newIcon = nextData;
+        row.iconMode = "new";
+        return true;
+      }
+      return false;
+    }
+
+    function syncCropPreviewModeUI() {
+      const imgIdx = getCurrentPreviewImgIdx();
+      const rowsInImg = getRowsForPreviewImg(imgIdx);
+      const selectedRow = ocrSelectedCropRowKey
+        ? rowsInImg.find((r) => r.rowKey === ocrSelectedCropRowKey) || null
+        : null;
+      if (!selectedRow) ocrSelectedCropRowKey = null;
+
+      if (ocrCropPreviewRowSel) {
+        ocrCropPreviewRowSel.value = selectedRow ? selectedRow.rowKey : "";
+      }
+      if (ocrCropModeBadge) {
+        if (selectedRow) {
+          ocrCropModeBadge.className = "ocr-crop-mode-badge single";
+          ocrCropModeBadge.textContent = `👤 個別: ${String(selectedRow.name || "").slice(0, 10)}`;
+        } else {
+          ocrCropModeBadge.className = "ocr-crop-mode-badge";
+          ocrCropModeBadge.textContent = "🌐 この画像の全枠";
+        }
+      }
+      if (ocrCropDetectInfo) {
+        const cardCnt = (ocrDetectedCardsByImgIdx[imgIdx] || []).length;
+        ocrCropDetectInfo.textContent = cardCnt > 0
+          ? `（検出カード ${cardCnt}枚 ／ 人数 ${rowsInImg.length}名）`
+          : `（人数 ${rowsInImg.length}名）`;
+      }
+      if (ocrTapPlaceToggleBtn) {
+        const active = ocrTapPlaceMode && !!selectedRow;
+        ocrTapPlaceToggleBtn.style.background = active ? "rgba(250, 204, 21, 0.25)" : "";
+        ocrTapPlaceToggleBtn.style.borderColor = active ? "#facc15" : "";
+        ocrTapPlaceToggleBtn.style.color = active ? "#fef08a" : "";
+      }
+      if (ocrCropPreviewCanvas) {
+        ocrCropPreviewCanvas.classList.toggle("tap-place", ocrTapPlaceMode && !!selectedRow);
+        ocrCropPreviewCanvas.classList.toggle("touch-drag-on", ocrTouchDragEnabled);
+      }
+      if (ocrTouchDragToggleBtn) {
+        ocrTouchDragToggleBtn.style.background = ocrTouchDragEnabled ? "rgba(56, 189, 248, 0.25)" : "";
+        ocrTouchDragToggleBtn.style.borderColor = ocrTouchDragEnabled ? "#38bdf8" : "";
+        ocrTouchDragToggleBtn.style.color = ocrTouchDragEnabled ? "#bae6fd" : "";
+      }
+    }
+
+    function populateCropPreviewRowSelect() {
+      if (!ocrCropPreviewRowSel) return;
+      const imgIdx = getCurrentPreviewImgIdx();
+      const rowsInImg = getRowsForPreviewImg(imgIdx);
+      ocrCropPreviewRowSel.innerHTML = "";
+      const optAll = document.createElement("option");
+      optAll.value = "";
+      optAll.textContent = `🌐 この画像の全枠（${rowsInImg.length}名を一括）`;
+      ocrCropPreviewRowSel.appendChild(optAll);
+
+      rowsInImg.forEach((row, i) => {
+        const opt = document.createElement("option");
+        opt.value = row.rowKey;
+        opt.textContent = `👤 ${i + 1}. ${row.name || "(無名)"}`;
+        ocrCropPreviewRowSel.appendChild(opt);
+      });
+      syncCropPreviewModeUI();
+    }
 
     function populateCropPreviewImageSelect() {
       if (!ocrCropPreviewImgSel) return;
@@ -7449,24 +7730,94 @@
         opt.textContent = `${idx + 1}. ${fName}`;
         ocrCropPreviewImgSel.appendChild(opt);
       });
+      populateCropPreviewRowSelect();
+    }
+
+    function focusRowInCropPreview(rowKey) {
+      const target = ocrReviewRows.find((r) => r.rowKey === rowKey);
+      if (!target || !target.cropMeta || !ocrCropPreviewBox) return;
+      if (!ocrCropPreviewBox.classList.contains("open")) {
+        ocrCropPreviewBox.classList.add("open");
+        populateCropPreviewImageSelect();
+      }
+      if (ocrCropPreviewImgSel) {
+        ocrCropPreviewImgSel.value = String(target.cropMeta.imgIdx);
+      }
+      ocrSelectedCropRowKey = target.rowKey;
+      populateCropPreviewRowSelect();
+      renderOcrCropPreviewCanvas();
+      ocrCropPreviewBox.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+
+    function getPreviewCanvasGeometry() {
+      const idx = getCurrentPreviewImgIdx();
+      const img = ocrLoadedImages[idx];
+      if (!img || !ocrCropPreviewCanvas) return null;
+      const w = img.naturalWidth || img.width;
+      const h = img.naturalHeight || img.height;
+      const scale = Math.min(1, 720 / Math.max(1, w));
+      return { idx, img, w, h, scale };
+    }
+
+    function getCanvasEventImageCoords(e) {
+      const geo = getPreviewCanvasGeometry();
+      if (!geo) return null;
+      const rect = ocrCropPreviewCanvas.getBoundingClientRect();
+      if (!rect.width || !rect.height) return null;
+      const canvasX = ((e.clientX - rect.left) / rect.width) * ocrCropPreviewCanvas.width;
+      const canvasY = ((e.clientY - rect.top) / rect.height) * ocrCropPreviewCanvas.height;
+      return {
+        imgX: canvasX / geo.scale,
+        imgY: canvasY / geo.scale,
+        canvasX,
+        canvasY,
+        geo
+      };
     }
 
     function renderOcrCropPreviewCanvas() {
       if (!ocrCropPreviewBox || !ocrCropPreviewBox.classList.contains("open") || !ocrCropPreviewCanvas) return;
-      const idx = Number(ocrCropPreviewImgSel?.value || 0);
-      const img = ocrLoadedImages[idx];
-      if (!img) return;
-      const w = img.naturalWidth || img.width;
-      const h = img.naturalHeight || img.height;
-      const scale = Math.min(1, 720 / Math.max(1, w));
-      ocrCropPreviewCanvas.width = Math.round(w * scale);
-      ocrCropPreviewCanvas.height = Math.round(h * scale);
+      const geo = getPreviewCanvasGeometry();
+      if (!geo) return;
+      const { idx, img, w, h, scale } = geo;
+      const cw = Math.round(w * scale);
+      const ch = Math.round(h * scale);
+      if (ocrCropPreviewCanvas.width !== cw || ocrCropPreviewCanvas.height !== ch) {
+        ocrCropPreviewCanvas.width = cw;
+        ocrCropPreviewCanvas.height = ch;
+      }
       const pctx = ocrCropPreviewCanvas.getContext("2d");
-      pctx.clearRect(0, 0, ocrCropPreviewCanvas.width, ocrCropPreviewCanvas.height);
-      pctx.drawImage(img, 0, 0, ocrCropPreviewCanvas.width, ocrCropPreviewCanvas.height);
+      pctx.clearRect(0, 0, cw, ch);
+      pctx.drawImage(img, 0, 0, cw, ch);
 
-      ocrReviewRows.forEach((row) => {
-        if (!row.cropMeta || row.cropMeta.imgIdx !== idx) return;
+      // 検出した行カードの上下端を薄いシアン点線で可視化
+      const detectedCards = ocrDetectedCardsByImgIdx[idx] || [];
+      if (detectedCards.length > 0) {
+        pctx.save();
+        pctx.strokeStyle = "rgba(56, 189, 248, 0.42)";
+        pctx.lineWidth = 1;
+        pctx.setLineDash([5, 4]);
+        detectedCards.forEach((c) => {
+          const y1 = Math.round(c.yTop * scale) + 0.5;
+          const y2 = Math.round(c.yBot * scale) + 0.5;
+          pctx.beginPath();
+          pctx.moveTo(0, y1);
+          pctx.lineTo(cw, y1);
+          pctx.moveTo(0, y2);
+          pctx.lineTo(cw, y2);
+          pctx.stroke();
+        });
+        pctx.restore();
+      }
+
+      const rowsInImg = getRowsForPreviewImg(idx);
+      // 非選択枠 → 選択枠の順に描画して、選択枠を必ず最前面に
+      const drawOrder = rowsInImg.filter((r) => r.rowKey !== ocrSelectedCropRowKey);
+      const selRow = rowsInImg.find((r) => r.rowKey === ocrSelectedCropRowKey);
+      if (selRow) drawOrder.push(selRow);
+
+      drawOrder.forEach((row) => {
+        const isSel = row.rowKey === ocrSelectedCropRowKey;
         const side = Math.max(12, row.cropMeta.side + (row.cropMeta.sizeOffset || 0));
         const cx = row.cropMeta.cx + (row.cropMeta.dxOffset || 0);
         const cy = row.cropMeta.cy + (row.cropMeta.dyOffset || 0);
@@ -7474,17 +7825,44 @@
         const ry = (cy - side / 2) * scale;
         const rs = side * scale;
 
-        pctx.strokeStyle = row.cropMeta.cardLocked ? "#22c55e" : "#ef4444";
-        pctx.lineWidth = 2.5;
-        pctx.strokeRect(rx, ry, rs, rs);
-        pctx.fillStyle = "rgba(15, 23, 42, 0.85)";
-        const lbl = (row.cropMeta.cardLocked ? "🎯 " : "") + String(row.name || "").slice(0, 12);
+        if (isSel) {
+          pctx.fillStyle = "rgba(250, 204, 21, 0.16)";
+          pctx.fillRect(rx, ry, rs, rs);
+          pctx.strokeStyle = "#facc15";
+          pctx.lineWidth = 3.5;
+          pctx.strokeRect(rx, ry, rs, rs);
+          // 中心の十字マーク
+          pctx.strokeStyle = "rgba(250, 204, 21, 0.75)";
+          pctx.lineWidth = 1.2;
+          pctx.beginPath();
+          pctx.moveTo(rx + rs / 2 - 6, ry + rs / 2);
+          pctx.lineTo(rx + rs / 2 + 6, ry + rs / 2);
+          pctx.moveTo(rx + rs / 2, ry + rs / 2 - 6);
+          pctx.lineTo(rx + rs / 2, ry + rs / 2 + 6);
+          pctx.stroke();
+          // 右下のサイズ変更ハンドル
+          const hs = 13;
+          pctx.fillStyle = "#facc15";
+          pctx.fillRect(rx + rs - hs / 2, ry + rs - hs / 2, hs, hs);
+          pctx.strokeStyle = "#0f172a";
+          pctx.lineWidth = 2;
+          pctx.strokeRect(rx + rs - hs / 2, ry + rs - hs / 2, hs, hs);
+        } else {
+          pctx.strokeStyle = row.cropMeta.cardLocked ? "#22c55e" : "#ef4444";
+          pctx.lineWidth = 2.4;
+          pctx.strokeRect(rx, ry, rs, rs);
+        }
+
+        const lbl = (isSel ? "✏️ " : row.cropMeta.cardLocked ? "🎯 " : "") + String(row.name || "").slice(0, 12);
         pctx.font = "bold 11px sans-serif";
-        const tw = pctx.measureText(lbl).width + 8;
-        pctx.fillRect(rx + rs + 4, ry, tw, 16);
-        pctx.fillStyle = "#fde68a";
-        pctx.fillText(lbl, rx + rs + 8, ry + 12);
+        const tw = pctx.measureText(lbl).width + 10;
+        pctx.fillStyle = isSel ? "rgba(250, 204, 21, 0.95)" : "rgba(15, 23, 42, 0.86)";
+        pctx.fillRect(rx + rs + 4, ry, tw, 17);
+        pctx.fillStyle = isSel ? "#0f172a" : "#fde68a";
+        pctx.fillText(lbl, rx + rs + 9, ry + 12.5);
       });
+
+      syncCropPreviewModeUI();
     }
 
     if (ocrToggleCropPreviewBtn && ocrCropPreviewBox) {
@@ -7497,32 +7875,229 @@
       });
     }
     if (ocrCropPreviewImgSel) {
-      ocrCropPreviewImgSel.addEventListener("change", renderOcrCropPreviewCanvas);
+      ocrCropPreviewImgSel.addEventListener("change", () => {
+        ocrSelectedCropRowKey = null;
+        populateCropPreviewRowSelect();
+        renderOcrCropPreviewCanvas();
+      });
+    }
+    if (ocrCropPreviewRowSel) {
+      ocrCropPreviewRowSel.addEventListener("change", () => {
+        ocrSelectedCropRowKey = ocrCropPreviewRowSel.value || null;
+        renderOcrCropPreviewCanvas();
+      });
+    }
+    if (ocrTapPlaceToggleBtn) {
+      ocrTapPlaceToggleBtn.addEventListener("click", () => {
+        if (!ocrSelectedCropRowKey) {
+          RBNSuite.showToast("先に調整したいメンバーの枠をタップ（またはプルダウンで選択）してください", "info", 2600);
+          return;
+        }
+        ocrTapPlaceMode = !ocrTapPlaceMode;
+        syncCropPreviewModeUI();
+        RBNSuite.showToast(
+          ocrTapPlaceMode ? "📍 タップ配置ON：顔の中央をタップすると枠がそこへ移動します" : "タップ配置をOFFにしました",
+          "info",
+          2000
+        );
+      });
+    }
+    if (ocrTouchDragToggleBtn) {
+      ocrTouchDragToggleBtn.addEventListener("click", () => {
+        ocrTouchDragEnabled = !ocrTouchDragEnabled;
+        syncCropPreviewModeUI();
+        RBNSuite.showToast(
+          ocrTouchDragEnabled ? "✋ 指ドラッグON：枠を直接指で動かせます（スクロール時はOFFへ）" : "✋ 指ドラッグOFF（縦スクロール優先）",
+          "info",
+          2000
+        );
+      });
     }
 
-    function adjustAllOcrIcons(dxDelta, dyDelta, sizeDelta) {
+    // プレビューキャンバス上の直接ドラッグ移動・右下ハンドルでサイズ変更・タップ配置
+    if (ocrCropPreviewCanvas) {
+      ocrCropPreviewCanvas.addEventListener("pointerdown", (e) => {
+        const pt = getCanvasEventImageCoords(e);
+        if (!pt) return;
+        const { imgX, imgY, canvasX, canvasY, geo } = pt;
+        const rowsInImg = getRowsForPreviewImg(geo.idx);
+
+        // 1) 選択枠の右下リサイズハンドルを最優先で判定
+        const curSel = ocrSelectedCropRowKey ? rowsInImg.find((r) => r.rowKey === ocrSelectedCropRowKey) : null;
+        if (curSel) {
+          const side = Math.max(12, curSel.cropMeta.side + (curSel.cropMeta.sizeOffset || 0));
+          const cx = curSel.cropMeta.cx + (curSel.cropMeta.dxOffset || 0);
+          const cy = curSel.cropMeta.cy + (curSel.cropMeta.dyOffset || 0);
+          const hx = (cx + side / 2) * geo.scale;
+          const hy = (cy + side / 2) * geo.scale;
+          if (Math.abs(canvasX - hx) <= 16 && Math.abs(canvasY - hy) <= 16) {
+            e.preventDefault();
+            ocrCropPreviewCanvas.setPointerCapture(e.pointerId);
+            ocrCropPreviewCanvas.classList.add("dragging");
+            ocrCropDragState = {
+              mode: "resize",
+              row: curSel,
+              startImgX: imgX,
+              startImgY: imgY,
+              origDx: curSel.cropMeta.dxOffset || 0,
+              origDy: curSel.cropMeta.dyOffset || 0,
+              origSize: curSel.cropMeta.sizeOffset || 0,
+              moved: false
+            };
+            return;
+          }
+        }
+
+        // 2) タップ配置モードONかつ選択中なら、タップ地点へ一発配置！
+        if (ocrTapPlaceMode && curSel) {
+          e.preventDefault();
+          curSel.cropMeta.dxOffset = Math.round(imgX - curSel.cropMeta.cx);
+          curSel.cropMeta.dyOffset = Math.round(imgY - curSel.cropMeta.cy);
+          recropSingleOcrRow(curSel);
+          renderOcrStep2UI();
+          renderOcrCropPreviewCanvas();
+          RBNSuite.showToast(`📍「${curSel.name}」の枠を移動しました`, "ok", 1400);
+          return;
+        }
+
+        // 3) どの枠内（またはラベル付近）を掴んだか判定（選択中の枠を優先）
+        const hitCandidates = curSel
+          ? [curSel, ...rowsInImg.filter((r) => r.rowKey !== curSel.rowKey)]
+          : rowsInImg;
+        let hitRow = null;
+        for (const row of hitCandidates) {
+          const side = Math.max(12, row.cropMeta.side + (row.cropMeta.sizeOffset || 0));
+          const cx = row.cropMeta.cx + (row.cropMeta.dxOffset || 0);
+          const cy = row.cropMeta.cy + (row.cropMeta.dyOffset || 0);
+          const pad = Math.max(8, 10 / geo.scale);
+          if (
+            imgX >= cx - side / 2 - pad &&
+            imgX <= cx + side / 2 + pad &&
+            imgY >= cy - side / 2 - pad &&
+            imgY <= cy + side / 2 + pad
+          ) {
+            hitRow = row;
+            break;
+          }
+        }
+
+        if (hitRow) {
+          e.preventDefault();
+          ocrSelectedCropRowKey = hitRow.rowKey;
+          ocrCropPreviewCanvas.setPointerCapture(e.pointerId);
+          ocrCropPreviewCanvas.classList.add("dragging");
+          ocrCropDragState = {
+            mode: "move",
+            row: hitRow,
+            startImgX: imgX,
+            startImgY: imgY,
+            origDx: hitRow.cropMeta.dxOffset || 0,
+            origDy: hitRow.cropMeta.dyOffset || 0,
+            origSize: hitRow.cropMeta.sizeOffset || 0,
+            moved: false
+          };
+          renderOcrCropPreviewCanvas();
+        } else if (ocrSelectedCropRowKey) {
+          // 枠外クリックで選択解除（全体モードへ戻す）
+          ocrSelectedCropRowKey = null;
+          ocrTapPlaceMode = false;
+          renderOcrCropPreviewCanvas();
+        }
+      });
+
+      ocrCropPreviewCanvas.addEventListener("pointermove", (e) => {
+        if (!ocrCropDragState) return;
+        const pt = getCanvasEventImageCoords(e);
+        if (!pt) return;
+        e.preventDefault();
+        const dx = pt.imgX - ocrCropDragState.startImgX;
+        const dy = pt.imgY - ocrCropDragState.startImgY;
+        if (Math.abs(dx) > 1.5 || Math.abs(dy) > 1.5) ocrCropDragState.moved = true;
+
+        const row = ocrCropDragState.row;
+        if (ocrCropDragState.mode === "move") {
+          row.cropMeta.dxOffset = Math.round(ocrCropDragState.origDx + dx);
+          row.cropMeta.dyOffset = Math.round(ocrCropDragState.origDy + dy);
+        } else if (ocrCropDragState.mode === "resize") {
+          const delta = Math.round((dx + dy));
+          const minOffset = 16 - row.cropMeta.side;
+          row.cropMeta.sizeOffset = Math.max(minOffset, ocrCropDragState.origSize + delta);
+        }
+        renderOcrCropPreviewCanvas();
+      });
+
+      const finishCropDrag = (e) => {
+        if (!ocrCropDragState) return;
+        const st = ocrCropDragState;
+        ocrCropDragState = null;
+        ocrCropPreviewCanvas.classList.remove("dragging");
+        try { ocrCropPreviewCanvas.releasePointerCapture(e.pointerId); } catch (_) {}
+        if (st.moved) {
+          recropSingleOcrRow(st.row);
+          renderOcrStep2UI();
+          renderOcrCropPreviewCanvas();
+        }
+      };
+      ocrCropPreviewCanvas.addEventListener("pointerup", finishCropDrag);
+      ocrCropPreviewCanvas.addEventListener("pointercancel", finishCropDrag);
+
+      // ダブルクリックでも選択中の枠をその位置へ一発移動
+      ocrCropPreviewCanvas.addEventListener("dblclick", (e) => {
+        const pt = getCanvasEventImageCoords(e);
+        if (!pt || !ocrSelectedCropRowKey) return;
+        const rowsInImg = getRowsForPreviewImg(pt.geo.idx);
+        const curSel = rowsInImg.find((r) => r.rowKey === ocrSelectedCropRowKey);
+        if (!curSel) return;
+        curSel.cropMeta.dxOffset = Math.round(pt.imgX - curSel.cropMeta.cx);
+        curSel.cropMeta.dyOffset = Math.round(pt.imgY - curSel.cropMeta.cy);
+        recropSingleOcrRow(curSel);
+        renderOcrStep2UI();
+        renderOcrCropPreviewCanvas();
+      });
+    }
+
+    function adjustTargetOcrIcons(dxDelta, dyDelta, sizeDelta) {
+      const imgIdx = getCurrentPreviewImgIdx();
+      const rowsInImg = getRowsForPreviewImg(imgIdx);
+      const targets = ocrSelectedCropRowKey
+        ? rowsInImg.filter((r) => r.rowKey === ocrSelectedCropRowKey)
+        : rowsInImg;
+
       let updated = 0;
-      ocrReviewRows.forEach((row) => {
+      targets.forEach((row) => {
         if (!row.cropMeta || !ocrLoadedImages[row.cropMeta.imgIdx]) return;
         row.cropMeta.dxOffset = (row.cropMeta.dxOffset || 0) + dxDelta;
         row.cropMeta.dyOffset = (row.cropMeta.dyOffset || 0) + dyDelta;
         row.cropMeta.sizeOffset = (row.cropMeta.sizeOffset || 0) + sizeDelta;
-        const srcImg = ocrLoadedImages[row.cropMeta.imgIdx];
-        const nextData = cropIconByPixelCenter(
-          srcImg,
-          row.cropMeta.cx + row.cropMeta.dxOffset,
-          row.cropMeta.cy + row.cropMeta.dyOffset,
-          Math.max(12, row.cropMeta.side + row.cropMeta.sizeOffset)
-        );
-        if (nextData) {
-          row.newIcon = nextData;
-          if (row.iconMode === "new") updated++;
-        }
+        if (recropSingleOcrRow(row)) updated++;
       });
       if (updated > 0) {
         renderOcrStep2UI();
         renderOcrCropPreviewCanvas();
       }
+    }
+
+    if (ocrCropResetBtn) {
+      ocrCropResetBtn.addEventListener("click", () => {
+        const imgIdx = getCurrentPreviewImgIdx();
+        const rowsInImg = getRowsForPreviewImg(imgIdx);
+        const targets = ocrSelectedCropRowKey
+          ? rowsInImg.filter((r) => r.rowKey === ocrSelectedCropRowKey)
+          : rowsInImg;
+        let updated = 0;
+        targets.forEach((row) => {
+          if (!row.cropMeta) return;
+          row.cropMeta.dxOffset = 0;
+          row.cropMeta.dyOffset = 0;
+          row.cropMeta.sizeOffset = 0;
+          if (recropSingleOcrRow(row)) updated++;
+        });
+        if (updated > 0) {
+          renderOcrStep2UI();
+          renderOcrCropPreviewCanvas();
+          RBNSuite.showToast(ocrSelectedCropRowKey ? "↺ 選択中の枠を初期位置に戻しました" : "↺ この画像の全枠を初期位置に戻しました", "info", 1600);
+        }
+      });
     }
 
     const ocrNudgeAllUpBtn = document.getElementById("ocrNudgeAllUpBtn");
@@ -7531,12 +8106,12 @@
     const ocrNudgeAllRightBtn = document.getElementById("ocrNudgeAllRightBtn");
     const ocrSizeAllUpBtn = document.getElementById("ocrSizeAllUpBtn");
     const ocrSizeAllDownBtn = document.getElementById("ocrSizeAllDownBtn");
-    if (ocrNudgeAllUpBtn) ocrNudgeAllUpBtn.addEventListener("click", () => adjustAllOcrIcons(0, -5, 0));
-    if (ocrNudgeAllDownBtn) ocrNudgeAllDownBtn.addEventListener("click", () => adjustAllOcrIcons(0, 5, 0));
-    if (ocrNudgeAllLeftBtn) ocrNudgeAllLeftBtn.addEventListener("click", () => adjustAllOcrIcons(-5, 0, 0));
-    if (ocrNudgeAllRightBtn) ocrNudgeAllRightBtn.addEventListener("click", () => adjustAllOcrIcons(5, 0, 0));
-    if (ocrSizeAllUpBtn) ocrSizeAllUpBtn.addEventListener("click", () => adjustAllOcrIcons(0, 0, 6));
-    if (ocrSizeAllDownBtn) ocrSizeAllDownBtn.addEventListener("click", () => adjustAllOcrIcons(0, 0, -6));
+    if (ocrNudgeAllUpBtn) ocrNudgeAllUpBtn.addEventListener("click", () => adjustTargetOcrIcons(0, -5, 0));
+    if (ocrNudgeAllDownBtn) ocrNudgeAllDownBtn.addEventListener("click", () => adjustTargetOcrIcons(0, 5, 0));
+    if (ocrNudgeAllLeftBtn) ocrNudgeAllLeftBtn.addEventListener("click", () => adjustTargetOcrIcons(-5, 0, 0));
+    if (ocrNudgeAllRightBtn) ocrNudgeAllRightBtn.addEventListener("click", () => adjustTargetOcrIcons(5, 0, 0));
+    if (ocrSizeAllUpBtn) ocrSizeAllUpBtn.addEventListener("click", () => adjustTargetOcrIcons(0, 0, 6));
+    if (ocrSizeAllDownBtn) ocrSizeAllDownBtn.addEventListener("click", () => adjustTargetOcrIcons(0, 0, -6));
 
     // 設定保存時にOCRモーダル側のAPIキー表示も同期
     if (saveSettingsModalBtn) {
