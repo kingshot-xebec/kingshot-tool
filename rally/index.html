@@ -1,0 +1,1206 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>RBN 同時着弾タイマー（ラリー同期）</title>
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="同時着弾" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" type="image/png" sizes="192x192" href="../assets/icon-192.png" />
+  <link rel="apple-touch-icon" href="../assets/apple-touch-icon.png" />
+  <link rel="stylesheet" href="../assets/common.css?v=20261226a" />
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+  <script src="../assets/firebase-init.js?v=20261226a"></script>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --card-sub: #263349;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #f59e0b;
+      --blue: #38bdf8;
+      --green: #10b981;
+      --red: #ef4444;
+      --purple: #a78bfa;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 14px;
+      padding-bottom: 42px;
+    }
+    .shell {
+      max-width: 1040px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    header.rally-header {
+      background: linear-gradient(135deg, #1e293b 0%, #172554 100%);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px 16px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .rally-title {
+      font-size: 1.2rem;
+      font-weight: 800;
+      color: var(--accent);
+    }
+    .header-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+    .sync-pill {
+      font-size: 0.74rem;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(16, 185, 129, 0.16);
+      border: 1px solid var(--green);
+      color: #6ee7b7;
+    }
+    .sync-pill.offline {
+      background: rgba(148, 163, 184, 0.15);
+      border-color: var(--muted);
+      color: var(--muted);
+    }
+    button {
+      cursor: pointer;
+      border: 1px solid var(--border);
+      background: var(--card-sub);
+      color: var(--text);
+      border-radius: 8px;
+      padding: 7px 12px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      transition: background 0.15s, border-color 0.15s, transform 0.08s;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    button:hover:not(:disabled) {
+      background: #334155;
+      border-color: var(--blue);
+    }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-primary { background: #0284c7; border-color: #38bdf8; color: #fff; }
+    .btn-primary:hover:not(:disabled) { background: #0369a1; }
+    .btn-accent { background: var(--accent); border-color: #fbbf24; color: #111827; }
+    .btn-accent:hover:not(:disabled) { background: #d97706; color: #fff; }
+    .btn-green { background: var(--green); border-color: #34d399; color: #052e16; }
+    .btn-green:hover:not(:disabled) { background: #059669; color: #fff; }
+    .btn-danger { background: rgba(239, 68, 68, 0.2); border-color: rgba(239, 68, 68, 0.55); color: #fecaca; }
+    .btn-danger:hover:not(:disabled) { background: rgba(239, 68, 68, 0.35); }
+    .btn-purple { background: rgba(124, 58, 237, 0.25); border-color: rgba(167, 139, 250, 0.65); color: #ede9fe; }
+    .btn-purple:hover:not(:disabled) { background: rgba(124, 58, 237, 0.4); }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .card-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .card-title {
+      font-size: 0.96rem;
+      font-weight: 800;
+      color: var(--blue);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    input[type="text"],
+    input[type="number"],
+    input[type="time"],
+    select,
+    textarea {
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 9px;
+      font-size: 0.86rem;
+      width: 100%;
+      color-scheme: dark;
+    }
+    input:focus, select:focus, textarea:focus {
+      outline: none;
+      border-color: var(--blue);
+    }
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      font-size: 0.76rem;
+      color: var(--muted);
+      font-weight: 600;
+    }
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+    }
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+    .chip-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+    }
+    .mini-chip {
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.74rem;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: #cbd5e1;
+    }
+    .mini-chip.active {
+      background: rgba(56, 189, 248, 0.22);
+      border-color: var(--blue);
+      color: #e0f2fe;
+    }
+
+    /* プリセットバー */
+    .preset-bar {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 9px 12px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 0.78rem;
+    }
+
+    /* 集結主入力行 */
+    .leader-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .leader-row {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px;
+      display: grid;
+      grid-template-columns: 36px minmax(150px, 1.4fr) 105px 105px 105px minmax(110px, 1fr) 34px;
+      gap: 8px;
+      align-items: center;
+    }
+    .leader-avatar {
+      width: 34px;
+      height: 34px;
+      border-radius: 8px;
+      border: 1px solid rgba(250, 204, 21, 0.5);
+      background: var(--card-sub);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      font-size: 0.9rem;
+      flex-shrink: 0;
+    }
+    .leader-avatar img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    .leader-name-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .leader-sub-lbl {
+      font-size: 0.68rem;
+      color: var(--muted);
+      margin-bottom: 2px;
+      display: block;
+    }
+
+    /* リアルタイム大型タイマー表示 */
+    .live-banner {
+      background: linear-gradient(135deg, rgba(15, 23, 42, 0.96), rgba(30, 58, 138, 0.55));
+      border: 1.5px solid rgba(56, 189, 248, 0.65);
+      border-radius: 14px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      text-align: center;
+    }
+    .live-banner.running {
+      border-color: rgba(245, 158, 11, 0.9);
+      box-shadow: 0 0 24px rgba(245, 158, 11, 0.2);
+    }
+    .live-banner.go-flash {
+      border-color: #34d399;
+      background: linear-gradient(135deg, rgba(6, 78, 59, 0.92), rgba(15, 23, 42, 0.96));
+    }
+    .live-clock-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+    }
+    .live-big-time {
+      font-size: 2.3rem;
+      font-weight: 900;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: 0.04em;
+      color: #fde68a;
+    }
+    .live-callout {
+      font-size: 1.15rem;
+      font-weight: 800;
+      color: #f8fafc;
+      min-height: 28px;
+    }
+    .live-controls {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 8px;
+    }
+
+    /* 出発順スケジュールカード */
+    .plan-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .plan-row {
+      background: var(--card-sub);
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--blue);
+      border-radius: 10px;
+      padding: 10px 12px;
+      display: grid;
+      grid-template-columns: 44px 36px 1fr auto;
+      gap: 10px;
+      align-items: center;
+    }
+    .plan-row.is-next {
+      border-left-color: var(--accent);
+      background: rgba(245, 158, 11, 0.14);
+    }
+    .plan-row.is-go {
+      border-left-color: var(--green);
+      background: rgba(16, 185, 129, 0.18);
+    }
+    .plan-row.is-done {
+      opacity: 0.58;
+      border-left-color: #64748b;
+    }
+    .plan-order {
+      font-size: 1.05rem;
+      font-weight: 900;
+      color: var(--accent);
+      text-align: center;
+    }
+    .plan-name {
+      font-size: 0.94rem;
+      font-weight: 800;
+      color: #f8fafc;
+    }
+    .plan-meta {
+      font-size: 0.76rem;
+      color: #cbd5e1;
+      margin-top: 2px;
+    }
+    .plan-timing {
+      text-align: right;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 3px;
+    }
+    .delay-badge {
+      font-size: 0.84rem;
+      font-weight: 900;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.18);
+      border: 1px solid rgba(56, 189, 248, 0.5);
+      color: #7dd3fc;
+      white-space: nowrap;
+    }
+    .delay-badge.base {
+      background: rgba(245, 158, 11, 0.22);
+      border-color: var(--accent);
+      color: #fde68a;
+    }
+    .delay-badge.go {
+      background: rgba(16, 185, 129, 0.25);
+      border-color: var(--green);
+      color: #6ee7b7;
+    }
+    .clock-sub {
+      font-size: 0.74rem;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .callout-preview {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.8rem;
+      color: #e2e8f0;
+      white-space: pre-wrap;
+      line-height: 1.5;
+    }
+
+    @media (max-width: 820px) {
+      .grid-3, .grid-2 { grid-template-columns: 1fr; }
+      .leader-row {
+        grid-template-columns: 36px 1fr 1fr 34px;
+      }
+      .leader-row > :nth-child(2) { grid-column: 2 / 4; }
+      .leader-row > :nth-child(7) { grid-column: 4; grid-row: 1; }
+      .leader-row > :nth-child(3) { grid-column: 1 / 3; }
+      .leader-row > :nth-child(4) { grid-column: 3 / 5; }
+      .leader-row > :nth-child(5) { grid-column: 1 / 3; }
+      .leader-row > :nth-child(6) { grid-column: 3 / 5; }
+      .plan-row {
+        grid-template-columns: 34px 32px 1fr;
+      }
+      .plan-timing {
+        grid-column: 1 / -1;
+        flex-direction: row;
+        justify-content: space-between;
+        align-items: center;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <header class="rally-header">
+      <div>
+        <div class="rbn-header-title-row">
+          <nav class="rbn-quick-nav" aria-label="ツール切替">
+            <a class="rbn-top-link" href="../">🏠 トップ</a>
+            <a class="rbn-top-link" href="../map/">🗺️ マップ</a>
+            <a class="rbn-top-link" href="../bear/">🐻 熊編成</a>
+            <a class="rbn-top-link" href="../notice/">📢 通知作成</a>
+            <a class="rbn-top-link" href="../timeline/">📅 進行予定</a>
+            <a class="rbn-top-link" href="../squad/">⚔️ 班分け</a>
+          </nav>
+          <h1 class="rally-title">⏱️ RBN 同時着弾（ラリー同期）タイマー</h1>
+        </div>
+        <div style="font-size:0.75rem; color:var(--muted); margin-top:3px;">
+          王城決戦・KvK・要塞戦で複数集結を同時／1秒差着弾させるための出発ディレイ自動計算＆音声カウントダウン
+        </div>
+      </div>
+      <div class="header-actions">
+        <span id="rosterSyncPill" class="sync-pill offline">名簿読込中...</span>
+        <button type="button" id="reloadPageBtn">🔄 再読込</button>
+      </div>
+    </header>
+
+    <!-- プリセットバー -->
+    <div class="preset-bar">
+      <div class="chip-row">
+        <strong style="color:#e2e8f0;">💾 プリセット：</strong>
+        <button type="button" class="mini-chip" id="presetLoad0">① 王城戦</button>
+        <button type="button" class="mini-chip" id="presetLoad1">② 砲台・要塞</button>
+        <button type="button" class="mini-chip" id="presetLoad2">③ KvK本戦</button>
+      </div>
+      <div class="chip-row">
+        <select id="presetSaveSlot" style="width:auto; padding:4px 8px; font-size:0.76rem;">
+          <option value="0">① 王城戦 へ保存</option>
+          <option value="1">② 砲台・要塞 へ保存</option>
+          <option value="2">③ KvK本戦 へ保存</option>
+        </select>
+        <button type="button" class="btn-primary" id="presetSaveBtn" style="padding:5px 10px; font-size:0.76rem;">💾 現在値を保存</button>
+      </div>
+    </div>
+
+    <!-- STEP 1: 目標＆時刻設定 -->
+    <section class="card">
+      <div class="card-head">
+        <div class="card-title">🎯 1. 攻撃目標・着弾時刻モード</div>
+        <div class="chip-row">
+          <button type="button" class="mini-chip" data-target-preset="王城（サンファイア城）">👑 王城</button>
+          <button type="button" class="mini-chip" data-target-preset="北砲台">🗼 北砲台</button>
+          <button type="button" class="mini-chip" data-target-preset="要塞">🏰 要塞</button>
+          <button type="button" class="mini-chip" data-target-preset="聖域">⛩️ 聖域</button>
+        </div>
+      </div>
+
+      <div class="grid-3">
+        <label class="field">
+          目標名（コール文に表示）
+          <input type="text" id="targetNameInput" value="王城（サンファイア城）" placeholder="例：王城 / 北砲台" />
+        </label>
+        <label class="field">
+          既定の集結時間（全員一括変更可）
+          <select id="defaultRallySec">
+            <option value="300" selected>5分集結（300秒・標準）</option>
+            <option value="60">1分集結（60秒・高速）</option>
+            <option value="600">10分集結（600秒）</option>
+            <option value="0">単発進軍（0秒・集結なし）</option>
+          </select>
+        </label>
+        <label class="field">
+          目標着弾時刻（任意：空欄なら現在時刻から計算）
+          <div style="display:flex; gap:6px;">
+            <input type="time" id="targetHitTimeInput" step="1" />
+            <button type="button" id="setHitPlus7mBtn" style="white-space:nowrap; font-size:0.74rem; padding:5px 8px;" title="現在時刻の約7分後をセット">+7分</button>
+            <button type="button" id="clearHitTimeBtn" style="white-space:nowrap; font-size:0.74rem; padding:5px 8px;">解除</button>
+          </div>
+        </label>
+      </div>
+    </section>
+
+    <!-- STEP 2: 集結主と行軍秒数 -->
+    <section class="card">
+      <div class="card-head">
+        <div class="card-title">⚔️ 2. 集結主・行軍秒数・着弾順オフセット</div>
+        <div class="chip-row">
+          <button type="button" class="mini-chip" id="alignSameHitBtn">⚡ 全員同時（0秒）</button>
+          <button type="button" class="mini-chip" id="align1sStaggerBtn">🔥 1秒連打（0, +1, +2…）</button>
+          <button type="button" class="mini-chip" id="align2sStaggerBtn">🛡️ 2秒連打（0, +2, +4…）</button>
+          <button type="button" class="btn-primary" id="addLeaderBtn" style="padding:5px 10px; font-size:0.76rem;">＋ 集結主を追加</button>
+        </div>
+      </div>
+
+      <div id="leaderList" class="leader-list"></div>
+      <div style="font-size:0.74rem; color:var(--muted);">
+        ※ <strong>行軍秒数</strong>：対象をタップして表示される片道行軍時間（秒）を入力。<strong>着弾ずらし</strong>：0＝同時着弾、+1＝1秒後に着弾（連打で1発目が削り・2発目が占領など）。
+      </div>
+    </section>
+
+    <!-- STEP 3: ライブカウントダウン＆出発順リスト -->
+    <section id="liveBanner" class="live-banner">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+        <span style="font-size:0.82rem; font-weight:800; color:#7dd3fc;">⏱️ ライブ出発カウントダウン</span>
+        <label style="display:inline-flex; align-items:center; gap:6px; font-size:0.78rem; color:#cbd5e1; cursor:pointer;">
+          <input type="checkbox" id="soundToggleChk" checked style="width:16px; height:16px; accent-color:var(--green);" />
+          <span>🔊 3・2・1・GO 音声ビープON</span>
+        </label>
+      </div>
+      <div class="live-clock-row">
+        <div id="liveClockDisplay" class="live-big-time">待機中</div>
+      </div>
+      <div id="liveCalloutText" class="live-callout">「▶ カウントダウン開始」を押すと5秒準備のあと順番に出発合図を出します</div>
+      <div class="live-controls">
+        <button type="button" id="startTimerBtn" class="btn-green" style="font-size:0.9rem; padding:9px 18px;">▶ カウントダウン開始（5秒準備）</button>
+        <button type="button" id="stopTimerBtn" class="btn-danger" style="font-size:0.9rem; padding:9px 16px;" disabled>⏹ 停止・リセット</button>
+      </div>
+    </section>
+
+    <!-- 出発順タイムライン -->
+    <section class="card">
+      <div class="card-head">
+        <div class="card-title">📋 3. 計算結果（出発順 ＆ 同盟チャット用コール文）</div>
+        <div class="chip-row">
+          <button type="button" id="copyShortCallBtn" class="btn-accent">📋 チャット用コールをコピー</button>
+          <button type="button" id="copyDetailCallBtn" class="btn-purple">📋 詳細タイム表をコピー</button>
+        </div>
+      </div>
+      <div id="planList" class="plan-list"></div>
+      <div id="calloutPreview" class="callout-preview"></div>
+    </section>
+  </div>
+
+  <script>
+    (function () {
+      "use strict";
+
+      const STATE_KEY = "rbn_rally_sync_state_v1";
+      const PRESET_KEY = "rbn_rally_sync_presets_v1";
+      const PRESET_LABELS = ["① 王城戦", "② 砲台・要塞", "③ KvK本戦"];
+
+      let rosterMembers = []; // [{ name, power, icon }]
+      let state = {
+        targetName: "王城（サンファイア城）",
+        defaultRallySec: 300,
+        targetHitTime: "",
+        leaders: [
+          { id: "l1", name: "集結主A", marchSec: 45, rallySec: 300, hitOffsetSec: 0, note: "1発目（先頭）", icon: "" },
+          { id: "l2", name: "集結主B", marchSec: 32, rallySec: 300, hitOffsetSec: 0, note: "同時着弾", icon: "" },
+          { id: "l3", name: "集結主C", marchSec: 26, rallySec: 300, hitOffsetSec: 1, note: "1秒遅れ占領", icon: "" }
+        ]
+      };
+
+      let timerRunning = false;
+      let timerOriginMs = 0; // 0秒基準（最初の集結開始予定のタイムスタンプ）
+      let timerRaf = 0;
+      let lastBeepedKey = "";
+      let audioCtx = null;
+
+      const rosterSyncPill = document.getElementById("rosterSyncPill");
+      const targetNameInput = document.getElementById("targetNameInput");
+      const defaultRallySec = document.getElementById("defaultRallySec");
+      const targetHitTimeInput = document.getElementById("targetHitTimeInput");
+      const leaderListEl = document.getElementById("leaderList");
+      const planListEl = document.getElementById("planList");
+      const calloutPreviewEl = document.getElementById("calloutPreview");
+      const liveBanner = document.getElementById("liveBanner");
+      const liveClockDisplay = document.getElementById("liveClockDisplay");
+      const liveCalloutText = document.getElementById("liveCalloutText");
+      const startTimerBtn = document.getElementById("startTimerBtn");
+      const stopTimerBtn = document.getElementById("stopTimerBtn");
+      const soundToggleChk = document.getElementById("soundToggleChk");
+
+      function playBeep(freq, durationMs, volume = 0.16) {
+        if (!soundToggleChk || !soundToggleChk.checked) return;
+        try {
+          const Ctx = window.AudioContext || window.webkitAudioContext;
+          if (!Ctx) return;
+          if (!audioCtx) audioCtx = new Ctx();
+          if (audioCtx.state === "suspended") audioCtx.resume();
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = "sine";
+          osc.frequency.value = freq;
+          gain.gain.value = volume;
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start();
+          osc.stop(audioCtx.currentTime + durationMs / 1000);
+        } catch (_) {}
+      }
+
+      function pad2(n) {
+        return String(Math.floor(n)).padStart(2, "0");
+      }
+
+      function formatHms(dateObj) {
+        return `${pad2(dateObj.getHours())}:${pad2(dateObj.getMinutes())}:${pad2(dateObj.getSeconds())}`;
+      }
+
+      function formatMinSec(sec) {
+        const s = Math.max(0, Math.round(sec));
+        const m = Math.floor(s / 60);
+        const r = s % 60;
+        return m > 0 ? `${m}分${pad2(r)}秒` : `${r}秒`;
+      }
+
+      function saveState() {
+        try { localStorage.setItem(STATE_KEY, JSON.stringify(state)); } catch (_) {}
+      }
+
+      function loadState() {
+        try {
+          const raw = localStorage.getItem(STATE_KEY);
+          if (!raw) return;
+          const parsed = JSON.parse(raw);
+          if (parsed && Array.isArray(parsed.leaders) && parsed.leaders.length > 0) {
+            state = { ...state, ...parsed };
+          }
+        } catch (_) {}
+      }
+
+      // ==================== RBN名簿読込（Firebase＆ローカル共通キャッシュ） ====================
+      function loadRbnRoster() {
+        // 1) ローカルキャッシュから即時反映
+        const localAvatars = RBNSuite.readLocalAvatarsSync ? RBNSuite.readLocalAvatarsSync() : [];
+        if (localAvatars.length > 0) {
+          rosterMembers = localAvatars.map((m) => ({ name: m.name, power: Number(m.power) || 0, icon: m.icon || "" }));
+          rosterSyncPill.textContent = `🟢 RBN名簿連携済（${rosterMembers.length}名）`;
+          rosterSyncPill.classList.remove("offline");
+          renderLeaderInputs();
+        }
+        // 2) Firebaseから最新名簿（アイコン無しメンバー含む全100名）を非同期読込
+        const shared = RBNSuite.loadSharedSettings();
+        const dbUrl = (shared.firebase && shared.firebase.databaseUrl) || RBNSuite.FIREBASE_CONFIG.databaseURL;
+        const init = RBNSuite.initRealtimeDatabase({ databaseUrl: dbUrl, customAppName: "rallyApp" });
+        if (!init.ok) return;
+        init.db.ref(RBNSuite.DB_PATHS.cityMap).once("value").then((snap) => {
+          const val = snap.val();
+          if (val && Array.isArray(val.members)) {
+            const list = val.members
+              .filter((m) => m && String(m.name || "").trim() !== "")
+              .map((m) => ({
+                name: String(m.name).trim(),
+                power: Number(m.power) || 0,
+                icon: typeof m.icon === "string" ? m.icon : ""
+              }))
+              .sort((a, b) => b.power - a.power);
+            if (list.length > 0) {
+              rosterMembers = list;
+              rosterSyncPill.textContent = `🟢 RBN名簿連携済（${rosterMembers.length}名）`;
+              rosterSyncPill.classList.remove("offline");
+              // 既存入力行に名前一致アイコンを補完
+              state.leaders.forEach((l) => {
+                const hit = rosterMembers.find((rm) => rm.name === l.name);
+                if (hit && hit.icon) l.icon = hit.icon;
+              });
+              renderLeaderInputs();
+              recalcPlan();
+            }
+          }
+        }).catch(() => {});
+      }
+
+      // ==================== 計算コア ====================
+      function computeSyncPlan() {
+        const valid = state.leaders
+          .filter((l) => String(l.name || "").trim() !== "")
+          .map((l, idx) => {
+            const marchSec = Math.max(0, Math.round(Number(l.marchSec) || 0));
+            const rallySec = Math.max(0, Math.round(Number(l.rallySec) || 0));
+            const hitOffsetSec = Math.round(Number(l.hitOffsetSec) || 0);
+            // 基準着弾(0)に対して何秒前に集結開始すべきか
+            const leadTimeBeforeZeroHit = rallySec + marchSec - hitOffsetSec;
+            return {
+              ...l,
+              origIdx: idx,
+              marchSec,
+              rallySec,
+              hitOffsetSec,
+              leadTimeBeforeZeroHit
+            };
+          });
+
+        if (valid.length === 0) return { items: [], maxLeadSec: 0, baseStartMs: Date.now() };
+
+        const maxLeadSec = Math.max(...valid.map((v) => v.leadTimeBeforeZeroHit));
+
+        // 目標着弾時刻が指定されていれば逆算、無ければ現在時刻を0秒基準とする
+        let baseStartMs = Date.now();
+        let hasFixedClock = false;
+        if (state.targetHitTime && /^\d{2}:\d{2}(?::\d{2})?$/.test(state.targetHitTime)) {
+          const parts = state.targetHitTime.split(":").map(Number);
+          const now = new Date();
+          const hitDt = new Date(now.getFullYear(), now.getMonth(), now.getDate(), parts[0], parts[1], parts[2] || 0, 0);
+          if (hitDt.getTime() < now.getTime() - 60000) {
+            hitDt.setDate(hitDt.getDate() + 1);
+          }
+          baseStartMs = hitDt.getTime() - maxLeadSec * 1000;
+          hasFixedClock = true;
+        }
+
+        const items = valid
+          .map((v) => {
+            const startDelaySec = maxLeadSec - v.leadTimeBeforeZeroHit;
+            const startClockMs = baseStartMs + startDelaySec * 1000;
+            const hitClockMs = baseStartMs + (maxLeadSec + v.hitOffsetSec) * 1000;
+            return {
+              ...v,
+              startDelaySec,
+              startClockStr: formatHms(new Date(startClockMs)),
+              hitClockStr: formatHms(new Date(hitClockMs))
+            };
+          })
+          .sort((a, b) => a.startDelaySec - b.startDelaySec || a.hitOffsetSec - b.hitOffsetSec);
+
+        return { items, maxLeadSec, baseStartMs, hasFixedClock };
+      }
+
+      function renderLeaderInputs() {
+        leaderListEl.innerHTML = "";
+        const rosterOpts = `<option value="">-- 名簿から選択 --</option>` + rosterMembers
+          .map((m, i) => `<option value="${m.name.replace(/"/g, "&quot;")}">${i + 1}位 ${m.name}</option>`)
+          .join("");
+
+        state.leaders.forEach((l, idx) => {
+          const row = document.createElement("div");
+          row.className = "leader-row";
+
+          const av = document.createElement("div");
+          av.className = "leader-avatar";
+          if (l.icon) {
+            const img = document.createElement("img");
+            img.src = l.icon;
+            img.alt = l.name;
+            av.appendChild(img);
+          } else {
+            av.textContent = "⚔️";
+          }
+
+          const nameWrap = document.createElement("div");
+          nameWrap.className = "leader-name-wrap";
+          const nameInp = document.createElement("input");
+          nameInp.type = "text";
+          nameInp.value = l.name;
+          nameInp.placeholder = `集結主 ${idx + 1}`;
+          nameInp.addEventListener("input", () => {
+            l.name = nameInp.value;
+            const hit = rosterMembers.find((rm) => rm.name === l.name.trim());
+            l.icon = hit ? hit.icon : "";
+            saveState();
+            recalcPlan();
+          });
+          nameWrap.appendChild(nameInp);
+
+          if (rosterMembers.length > 0) {
+            const sel = document.createElement("select");
+            sel.style.cssText = "padding:4px 6px; font-size:0.74rem;";
+            sel.innerHTML = rosterOpts;
+            if (rosterMembers.some((rm) => rm.name === l.name)) sel.value = l.name;
+            sel.addEventListener("change", () => {
+              if (!sel.value) return;
+              l.name = sel.value;
+              const hit = rosterMembers.find((rm) => rm.name === sel.value);
+              l.icon = hit ? hit.icon : "";
+              saveState();
+              renderLeaderInputs();
+              recalcPlan();
+            });
+            nameWrap.appendChild(sel);
+          }
+
+          const mkNumField = (label, val, min, max, onChange) => {
+            const wrap = document.createElement("div");
+            const lbl = document.createElement("span");
+            lbl.className = "leader-sub-lbl";
+            lbl.textContent = label;
+            const inp = document.createElement("input");
+            inp.type = "number";
+            inp.min = String(min);
+            inp.max = String(max);
+            inp.value = String(val);
+            inp.addEventListener("input", () => {
+              onChange(Number(inp.value) || 0);
+              saveState();
+              recalcPlan();
+            });
+            wrap.append(lbl, inp);
+            return wrap;
+          };
+
+          const fMarch = mkNumField("行軍(秒)", l.marchSec, 0, 1800, (v) => { l.marchSec = Math.max(0, v); });
+          const fRally = mkNumField("集結(秒)", l.rallySec, 0, 3600, (v) => { l.rallySec = Math.max(0, v); });
+          const fOff = mkNumField("着弾ずらし(秒)", l.hitOffsetSec, -60, 120, (v) => { l.hitOffsetSec = v; });
+
+          const noteWrap = document.createElement("div");
+          const nLbl = document.createElement("span");
+          nLbl.className = "leader-sub-lbl";
+          nLbl.textContent = "役割メモ";
+          const nInp = document.createElement("input");
+          nInp.type = "text";
+          nInp.value = l.note || "";
+          nInp.placeholder = "先頭/占領等";
+          nInp.addEventListener("input", () => {
+            l.note = nInp.value;
+            saveState();
+            recalcPlan();
+          });
+          noteWrap.append(nLbl, nInp);
+
+          const delBtn = document.createElement("button");
+          delBtn.type = "button";
+          delBtn.className = "btn-danger";
+          delBtn.style.cssText = "padding:6px; justify-content:center;";
+          delBtn.textContent = "×";
+          delBtn.title = "この集結主を削除";
+          delBtn.disabled = state.leaders.length <= 1;
+          delBtn.addEventListener("click", () => {
+            state.leaders.splice(idx, 1);
+            saveState();
+            renderLeaderInputs();
+            recalcPlan();
+          });
+
+          row.append(av, nameWrap, fMarch, fRally, fOff, noteWrap, delBtn);
+          leaderListEl.appendChild(row);
+        });
+      }
+
+      let lastShortCall = "";
+      let lastDetailCall = "";
+
+      function recalcPlan() {
+        const plan = computeSyncPlan();
+        planListEl.innerHTML = "";
+
+        if (plan.items.length === 0) {
+          planListEl.innerHTML = `<div style="color:var(--muted); font-size:0.84rem; padding:12px; text-align:center;">集結主の名前を入力してください。</div>`;
+          calloutPreviewEl.textContent = "";
+          return;
+        }
+
+        const nowElapsedSec = timerRunning ? (Date.now() - timerOriginMs) / 1000 : null;
+
+        plan.items.forEach((it, idx) => {
+          const row = document.createElement("div");
+          let rowCls = "plan-row";
+          let statusLabel = it.startDelaySec === 0 ? "🔥 基準（0秒スタート）" : `⏱️ ＋${it.startDelaySec}秒後に開始`;
+          let badgeCls = it.startDelaySec === 0 ? "delay-badge base" : "delay-badge";
+
+          if (timerRunning && nowElapsedSec !== null) {
+            const rem = it.startDelaySec - nowElapsedSec;
+            if (rem <= -2) {
+              rowCls += " is-done";
+              statusLabel = "✅ 出発済み";
+            } else if (rem <= 0.4) {
+              rowCls += " is-go";
+              badgeCls = "delay-badge go";
+              statusLabel = "🚀 今すぐ集結開始！！";
+            } else if (rem <= 5) {
+              rowCls += " is-next";
+              statusLabel = `⚠️ あと ${Math.ceil(rem)}秒！`;
+            } else {
+              statusLabel = `⏳ あと ${Math.ceil(rem)}秒（+${it.startDelaySec}秒）`;
+            }
+          }
+          row.className = rowCls;
+
+          const ord = document.createElement("div");
+          ord.className = "plan-order";
+          ord.textContent = `#${idx + 1}`;
+
+          const av = document.createElement("div");
+          av.className = "leader-avatar";
+          if (it.icon) {
+            const img = document.createElement("img");
+            img.src = it.icon;
+            img.alt = it.name;
+            av.appendChild(img);
+          } else {
+            av.textContent = "⚔️";
+          }
+
+          const body = document.createElement("div");
+          const nm = document.createElement("div");
+          nm.className = "plan-name";
+          nm.textContent = it.name + (it.note ? `（${it.note}）` : "");
+          const meta = document.createElement("div");
+          meta.className = "plan-meta";
+          const offLabel = it.hitOffsetSec === 0 ? "同時着弾" : (it.hitOffsetSec > 0 ? `+${it.hitOffsetSec}秒着弾` : `${it.hitOffsetSec}秒先行着弾`);
+          meta.textContent = `行軍 ${it.marchSec}秒 ／ 集結 ${formatMinSec(it.rallySec)} ／ ${offLabel}`;
+          body.append(nm, meta);
+
+          const timing = document.createElement("div");
+          timing.className = "plan-timing";
+          const badge = document.createElement("span");
+          badge.className = badgeCls;
+          badge.textContent = statusLabel;
+          const clk = document.createElement("div");
+          clk.className = "clock-sub";
+          clk.textContent = plan.hasFixedClock
+            ? `開始 ${it.startClockStr} → 着弾 ${it.hitClockStr}`
+            : `着弾目安：開始から ${formatMinSec(plan.maxLeadSec + it.hitOffsetSec)}後`;
+          timing.append(badge, clk);
+
+          row.append(ord, av, body, timing);
+          planListEl.appendChild(row);
+        });
+
+        const tName = (state.targetName || "目標").trim();
+        const hitHeader = plan.hasFixedClock ? `（目標着弾 ${plan.items[0].hitClockStr}〜）` : "";
+        lastShortCall = [
+          `⏱️【同時着弾コール】${tName}${hitHeader}`,
+          ...plan.items.map((it, idx) => {
+            const delayStr = it.startDelaySec === 0 ? "基準0秒スタート" : `+${it.startDelaySec}秒後`;
+            const clockPart = plan.hasFixedClock ? ` [${it.startClockStr}開始]` : "";
+            const notePart = it.note ? `(${it.note})` : "";
+            return `${idx + 1}. ${it.name}${notePart} → ${delayStr}${clockPart}`;
+          })
+        ].join("\n");
+
+        lastDetailCall = [
+          `⏱️【RBN 同時着弾タイムテーブル】目標：${tName}${hitHeader}`,
+          ...plan.items.map((it, idx) => {
+            const delayStr = it.startDelaySec === 0 ? "基準 0秒" : `+${it.startDelaySec}秒後`;
+            const offStr = it.hitOffsetSec === 0 ? "同時" : `+${it.hitOffsetSec}秒差`;
+            const clockPart = plan.hasFixedClock ? `｜開始 ${it.startClockStr} → 着弾 ${it.hitClockStr}` : "";
+            return `#${idx + 1} ${it.name}（行軍${it.marchSec}秒/集結${it.rallySec}秒/${offStr}）→ ${delayStr}${clockPart}${it.note ? ` [${it.note}]` : ""}`;
+          })
+        ].join("\n");
+
+        calloutPreviewEl.textContent = lastShortCall;
+      }
+
+      // ==================== ライブカウントダウン制御 ====================
+      function stopLiveTimer() {
+        timerRunning = false;
+        if (timerRaf) {
+          cancelAnimationFrame(timerRaf);
+          timerRaf = 0;
+        }
+        startTimerBtn.disabled = false;
+        stopTimerBtn.disabled = true;
+        liveBanner.classList.remove("running", "go-flash");
+        liveClockDisplay.textContent = "待機中";
+        liveCalloutText.textContent = "「▶ カウントダウン開始」を押すと5秒準備のあと順番に出発合図を出します";
+        recalcPlan();
+      }
+
+      function tickLiveTimer() {
+        if (!timerRunning) return;
+        const plan = computeSyncPlan();
+        const elapsed = (Date.now() - timerOriginMs) / 1000;
+        const maxDelay = plan.items.length > 0 ? plan.items[plan.items.length - 1].startDelaySec : 0;
+
+        if (elapsed < 0) {
+          const pre = Math.ceil(-elapsed);
+          liveClockDisplay.textContent = `準備 -${pre}秒`;
+          const firstNames = plan.items.filter((x) => x.startDelaySec === 0).map((x) => x.name).join("・");
+          liveCalloutText.textContent = `まもなく「${firstNames}」集結開始！（あと${pre}秒）`;
+          if (pre <= 3 && lastBeepedKey !== `pre_${pre}`) {
+            lastBeepedKey = `pre_${pre}`;
+            playBeep(660, 120);
+          }
+        } else {
+          liveClockDisplay.textContent = `+${elapsed.toFixed(1)} 秒`;
+          const goNow = plan.items.filter((x) => Math.abs(elapsed - x.startDelaySec) <= 0.45);
+          const nextUp = plan.items.find((x) => x.startDelaySec > elapsed + 0.45);
+
+          if (goNow.length > 0) {
+            liveBanner.classList.add("go-flash");
+            const names = goNow.map((x) => x.name).join("・");
+            liveCalloutText.textContent = `🚀 GO!! 【${names}】今すぐ集結開始！！`;
+            const goKey = `go_${goNow[0].startDelaySec}`;
+            if (lastBeepedKey !== goKey) {
+              lastBeepedKey = goKey;
+              playBeep(1180, 320, 0.24);
+            }
+          } else {
+            liveBanner.classList.remove("go-flash");
+            if (nextUp) {
+              const rem = Math.ceil(nextUp.startDelaySec - elapsed);
+              liveCalloutText.textContent = `次は【${nextUp.name}】あと ${rem} 秒（+${nextUp.startDelaySec}秒）`;
+              if (rem <= 3 && rem >= 1) {
+                const warnKey = `w_${nextUp.startDelaySec}_${rem}`;
+                if (lastBeepedKey !== warnKey) {
+                  lastBeepedKey = warnKey;
+                  playBeep(740, 110);
+                }
+              }
+            } else if (elapsed > maxDelay + 4) {
+              liveCalloutText.textContent = "✅ 全集結主の出発合図が完了しました！";
+            }
+          }
+        }
+
+        recalcPlan();
+        timerRaf = requestAnimationFrame(tickLiveTimer);
+      }
+
+      startTimerBtn.addEventListener("click", () => {
+        const plan = computeSyncPlan();
+        if (plan.items.length === 0) {
+          RBNSuite.showToast("先に集結主を1名以上入力してください", "warn");
+          return;
+        }
+        timerRunning = true;
+        timerOriginMs = Date.now() + 5000; // 5秒準備
+        lastBeepedKey = "";
+        startTimerBtn.disabled = true;
+        stopTimerBtn.disabled = false;
+        liveBanner.classList.add("running");
+        playBeep(520, 140);
+        tickLiveTimer();
+      });
+
+      stopTimerBtn.addEventListener("click", stopLiveTimer);
+
+      // ==================== プリセット保存・読込 ====================
+      function loadPresets() {
+        try {
+          const raw = localStorage.getItem(PRESET_KEY);
+          if (!raw) return [null, null, null];
+          const arr = JSON.parse(raw);
+          return Array.isArray(arr) ? [arr[0] || null, arr[1] || null, arr[2] || null] : [null, null, null];
+        } catch (_) {
+          return [null, null, null];
+        }
+      }
+
+      function renderPresetChips() {
+        const list = loadPresets();
+        for (let i = 0; i < 3; i++) {
+          const btn = document.getElementById(`presetLoad${i}`);
+          if (!btn) continue;
+          btn.textContent = list[i] ? `${PRESET_LABELS[i]} ●` : PRESET_LABELS[i];
+          btn.classList.toggle("active", Boolean(list[i]));
+        }
+      }
+
+      document.getElementById("presetSaveBtn").addEventListener("click", () => {
+        const slot = Number(document.getElementById("presetSaveSlot").value) || 0;
+        const list = loadPresets();
+        list[slot] = JSON.parse(JSON.stringify(state));
+        try { localStorage.setItem(PRESET_KEY, JSON.stringify(list)); } catch (_) {}
+        renderPresetChips();
+        RBNSuite.showToast(`💾 「${PRESET_LABELS[slot]}」へ保存しました`, "ok");
+      });
+
+      for (let i = 0; i < 3; i++) {
+        document.getElementById(`presetLoad${i}`).addEventListener("click", () => {
+          const list = loadPresets();
+          if (!list[i]) {
+            document.getElementById("presetSaveSlot").value = String(i);
+            RBNSuite.showToast(`「${PRESET_LABELS[i]}」は未保存です`, "info");
+            return;
+          }
+          stopLiveTimer();
+          state = JSON.parse(JSON.stringify(list[i]));
+          syncTopInputs();
+          saveState();
+          renderLeaderInputs();
+          recalcPlan();
+          RBNSuite.showToast(`✅ 「${PRESET_LABELS[i]}」を読み込みました`, "ok");
+        });
+      }
+
+      // ==================== UIイベント ====================
+      function syncTopInputs() {
+        targetNameInput.value = state.targetName || "";
+        defaultRallySec.value = String(state.defaultRallySec ?? 300);
+        targetHitTimeInput.value = state.targetHitTime || "";
+      }
+
+      targetNameInput.addEventListener("input", () => {
+        state.targetName = targetNameInput.value;
+        saveState();
+        recalcPlan();
+      });
+
+      document.querySelectorAll("button[data-target-preset]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          state.targetName = btn.dataset.targetPreset || "";
+          targetNameInput.value = state.targetName;
+          saveState();
+          recalcPlan();
+        });
+      });
+
+      defaultRallySec.addEventListener("change", () => {
+        const sec = Number(defaultRallySec.value) || 0;
+        state.defaultRallySec = sec;
+        state.leaders.forEach((l) => { l.rallySec = sec; });
+        saveState();
+        renderLeaderInputs();
+        recalcPlan();
+        RBNSuite.showToast(`全員の集結時間を ${formatMinSec(sec)} に揃えました`, "info");
+      });
+
+      targetHitTimeInput.addEventListener("input", () => {
+        state.targetHitTime = targetHitTimeInput.value;
+        saveState();
+        recalcPlan();
+      });
+
+      document.getElementById("setHitPlus7mBtn").addEventListener("click", () => {
+        const dt = new Date(Date.now() + 7 * 60 * 1000);
+        dt.setSeconds(0, 0);
+        state.targetHitTime = formatHms(dt);
+        targetHitTimeInput.value = state.targetHitTime;
+        saveState();
+        recalcPlan();
+      });
+
+      document.getElementById("clearHitTimeBtn").addEventListener("click", () => {
+        state.targetHitTime = "";
+        targetHitTimeInput.value = "";
+        saveState();
+        recalcPlan();
+      });
+
+      document.getElementById("alignSameHitBtn").addEventListener("click", () => {
+        state.leaders.forEach((l) => { l.hitOffsetSec = 0; });
+        saveState();
+        renderLeaderInputs();
+        recalcPlan();
+        RBNSuite.showToast("⚡ 全員同時着弾（0秒）に設定しました", "ok");
+      });
+
+      document.getElementById("align1sStaggerBtn").addEventListener("click", () => {
+        state.leaders.forEach((l, i) => { l.hitOffsetSec = i; });
+        saveState();
+        renderLeaderInputs();
+        recalcPlan();
+        RBNSuite.showToast("🔥 1秒ずらし連打（0, +1, +2…）に設定しました", "ok");
+      });
+
+      document.getElementById("align2sStaggerBtn").addEventListener("click", () => {
+        state.leaders.forEach((l, i) => { l.hitOffsetSec = i * 2; });
+        saveState();
+        renderLeaderInputs();
+        recalcPlan();
+        RBNSuite.showToast("🛡️ 2秒ずらし連打（0, +2, +4…）に設定しました", "ok");
+      });
+
+      document.getElementById("addLeaderBtn").addEventListener("click", () => {
+        if (state.leaders.length >= 8) {
+          RBNSuite.showToast("集結主は最大8名まで追加できます", "warn");
+          return;
+        }
+        state.leaders.push({
+          id: `l_${Date.now()}`,
+          name: `集結主${String.fromCharCode(65 + state.leaders.length)}`,
+          marchSec: 30,
+          rallySec: Number(state.defaultRallySec) || 300,
+          hitOffsetSec: 0,
+          note: "",
+          icon: ""
+        });
+        saveState();
+        renderLeaderInputs();
+        recalcPlan();
+      });
+
+      document.getElementById("copyShortCallBtn").addEventListener("click", async () => {
+        const ok = await RBNSuite.safeCopyText(lastShortCall);
+        RBNSuite.showToast(ok ? "📋 チャット用コール文をコピーしました！" : "コピーに失敗しました", ok ? "ok" : "error");
+      });
+
+      document.getElementById("copyDetailCallBtn").addEventListener("click", async () => {
+        const ok = await RBNSuite.safeCopyText(lastDetailCall);
+        RBNSuite.showToast(ok ? "📋 詳細タイムテーブルをコピーしました！" : "コピーに失敗しました", ok ? "ok" : "error");
+      });
+
+      document.getElementById("reloadPageBtn").addEventListener("click", () => {
+        RBNSuite.showToast("🔄 最新状態へ再読み込み中...", "info", 1400);
+        setTimeout(() => window.location.reload(), 120);
+      });
+
+      const titleEl = document.querySelector(".rally-title");
+      if (titleEl) RBNSuite.attachTitleShowerEasterEgg(titleEl);
+      RBNSuite.ensureMemberAvatarsLoaded(false);
+
+      loadState();
+      syncTopInputs();
+      renderPresetChips();
+      renderLeaderInputs();
+      recalcPlan();
+      loadRbnRoster();
+    })();
+  </script>
+</body>
+</html>
