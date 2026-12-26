@@ -5482,20 +5482,9 @@
         octx.imageSmoothingEnabled = true;
         octx.imageSmoothingQuality = "high";
         octx.drawImage(img, 0, sl.sy, w, sl.sh, 0, 0, tw, th);
-        // 高画質WebP(0.92)優先、非対応ブラウザは高画質JPEG(0.93)で高速＆半濁点くっきり送信
-        let dataUrl = "";
-        let mimeType = "image/jpeg";
-        try {
-          const wp = off.toDataURL("image/webp", 0.92);
-          if (wp && wp.startsWith("data:image/webp")) {
-            dataUrl = wp;
-            mimeType = "image/webp";
-          }
-        } catch (_) {}
-        if (!dataUrl) {
-          dataUrl = off.toDataURL("image/jpeg", 0.93);
-          mimeType = "image/jpeg";
-        }
+        // 全Geminiモデルで100%安定かつ軽量高画質な JPEG(0.93) で送信（PNG比で転送量1/6以下・文字くっきり）
+        const dataUrl = off.toDataURL("image/jpeg", 0.93);
+        const mimeType = "image/jpeg";
         return {
           label: sl.label,
           sy: sl.sy,
@@ -5688,8 +5677,6 @@
       }
     }
 
-    const ocrNoThinkingModels = new Set();
-
     async function callGeminiVisionForRosterImage(apiKey, inlineImg, onStatus, rosterHints = []) {
       const hintBlock = rosterHints.length > 0
         ? [
@@ -5733,14 +5720,10 @@
             }
             try {
               const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelName)}:generateContent?key=${encodeURIComponent(apiKey)}`;
-              const sendReq = async (useNoThink) => {
-                const genCfg = {
-                  temperature: 0.1,
-                  responseMimeType: "application/json"
-                };
-                if (useNoThink && !ocrNoThinkingModels.has(modelName)) {
-                  genCfg.thinkingConfig = { thinkingBudget: 0 };
-                }
+              const sendReq = async (useJsonMime) => {
+                const genCfg = useJsonMime
+                  ? { temperature: 0.1, responseMimeType: "application/json" }
+                  : { temperature: 0.1 };
                 const res = await fetch(url, {
                   method: "POST",
                   headers: { "Content-Type": "application/json" },
@@ -5762,8 +5745,7 @@
               };
 
               let { res, data } = await sendReq(true);
-              if (!res.ok && res.status === 400 && /thinking|budget|unknown name/i.test(data?.error?.message || "")) {
-                ocrNoThinkingModels.add(modelName);
+              if (!res.ok && res.status === 400) {
                 ({ res, data } = await sendReq(false));
               }
 
