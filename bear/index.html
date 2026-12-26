@@ -1211,6 +1211,99 @@
       cursor: pointer;
     }
 
+    .preset-bar {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 9px 12px;
+      margin-bottom: 14px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 0.8rem;
+    }
+    .preset-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+    .preset-btn {
+      padding: 5px 10px;
+      font-size: 0.78rem;
+      border-radius: 7px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: #cbd5e1;
+    }
+    .preset-btn.saved {
+      border-color: rgba(56, 189, 248, 0.55);
+      color: #e0f2fe;
+    }
+    .preset-btn.active {
+      background: rgba(14, 165, 233, 0.24);
+      border-color: var(--blue);
+      color: #fff;
+      font-weight: 800;
+    }
+    .sim-result-box {
+      background: linear-gradient(135deg, rgba(14, 165, 233, 0.14), rgba(16, 185, 129, 0.12));
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      border-radius: 10px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .sim-total-mult {
+      font-size: 1.45rem;
+      font-weight: 900;
+      color: #fde68a;
+    }
+    .sim-breakdown-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 6px;
+    }
+    .sim-breakdown-cell {
+      background: rgba(15, 23, 42, 0.72);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 6px 8px;
+      font-size: 0.75rem;
+    }
+    .sim-warn-list {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      font-size: 0.78rem;
+    }
+    .sim-warn-item {
+      padding: 6px 9px;
+      border-radius: 7px;
+      line-height: 1.45;
+    }
+    .sim-warn-item.err {
+      background: rgba(239, 68, 68, 0.16);
+      border: 1px solid rgba(239, 68, 68, 0.5);
+      color: #fecaca;
+    }
+    .sim-warn-item.ok {
+      background: rgba(16, 185, 129, 0.14);
+      border: 1px solid rgba(16, 185, 129, 0.45);
+      color: #a7f3d0;
+    }
+    .sim-warn-item.info {
+      background: rgba(245, 158, 11, 0.14);
+      border: 1px solid rgba(245, 158, 11, 0.45);
+      color: #fde68a;
+    }
+    @media (max-width: 780px) {
+      .sim-breakdown-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+
     @media (max-width: 780px) {
       .troop-ocr-cat-grid {
         grid-template-columns: 1fr;
@@ -1253,13 +1346,32 @@
     </div>
     <span id="syncStatus" class="badge-sync offline">⚪ ローカル読込</span>
     <button type="button" id="reloadPageBtn" class="btn-secondary" onclick="reloadBearPage()" title="ページを再読み込みして最新の状態に更新">🔄 再読込</button>
-    <button class="btn-blue" onclick="openTierModal()">🏆 環境Tier表</button>
+    <button type="button" class="btn-accent" onclick="openRallySimModal()">🧮 4枠診断</button>
+    <button class="btn-blue" onclick="openTierModal()">🏆 環境Tier・PvP表</button>
     <button class="btn-purple" onclick="openInspectModal()">📋 マスター確認・補正</button>
     <button class="btn-green" onclick="openDataModal()">📦 マスタ管理</button>
     <button class="btn-secondary" onclick="resetLocalUser()">🔄 初期化</button>
     <button class="btn-primary" onclick="openAppSettingsModal()">⚙️ 設定</button>
   </div>
 </header>
+
+<!-- 編成プリセットバー（3枠ワンタップ切替） -->
+<div class="preset-bar" aria-label="編成プリセット保存・切替">
+  <div class="preset-group">
+    <span style="font-weight:800; color:#e2e8f0;">💾 プリセット：</span>
+    <button type="button" id="presetBtn0" class="preset-btn" onclick="loadBearPreset(0)">① 通常</button>
+    <button type="button" id="presetBtn1" class="preset-btn" onclick="loadBearPreset(1)">② バフ全開</button>
+    <button type="button" id="presetBtn2" class="preset-btn" onclick="loadBearPreset(2)">③ 消耗時</button>
+  </div>
+  <div class="preset-group">
+    <select id="presetSaveSlot" style="width:auto; min-height:30px; padding:3px 8px; font-size:0.76rem;">
+      <option value="0">① 通常 へ保存</option>
+      <option value="1">② バフ全開 へ保存</option>
+      <option value="2">③ 消耗時 へ保存</option>
+    </select>
+    <button type="button" class="btn-primary" style="padding:4px 10px; font-size:0.76rem;" onclick="saveBearPreset()">💾 現在値を保存</button>
+  </div>
+</div>
 
 <!-- STEP 1 -->
 <section class="card">
@@ -1532,7 +1644,25 @@
         <span id="troopOcrStep2Badge" class="troop-ocr-step">STEP 2: 使うランクを選択・確認して反映</span>
       </div>
 
-      <!-- STEP 1 -->
+      <!-- 編成プリセットバー（3枠ワンタップ切替） -->
+<div class="preset-bar" aria-label="編成プリセット保存・切替">
+  <div class="preset-group">
+    <span style="font-weight:800; color:#e2e8f0;">💾 プリセット：</span>
+    <button type="button" id="presetBtn0" class="preset-btn" onclick="loadBearPreset(0)">① 通常</button>
+    <button type="button" id="presetBtn1" class="preset-btn" onclick="loadBearPreset(1)">② バフ全開</button>
+    <button type="button" id="presetBtn2" class="preset-btn" onclick="loadBearPreset(2)">③ 消耗時</button>
+  </div>
+  <div class="preset-group">
+    <select id="presetSaveSlot" style="width:auto; min-height:30px; padding:3px 8px; font-size:0.76rem;">
+      <option value="0">① 通常 へ保存</option>
+      <option value="1">② バフ全開 へ保存</option>
+      <option value="2">③ 消耗時 へ保存</option>
+    </select>
+    <button type="button" class="btn-primary" style="padding:4px 10px; font-size:0.76rem;" onclick="saveBearPreset()">💾 現在値を保存</button>
+  </div>
+</div>
+
+<!-- STEP 1 -->
       <div id="troopOcrStep1Pane" style="display:flex; flex-direction:column; gap:10px;">
         <div class="troop-ocr-api-bar">
           <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
@@ -1740,14 +1870,76 @@
   </div>
 </div>
 
-<!-- Tier Modal (マスターデータ連動動的描画) -->
+<!-- Tier & PvP Guide Modal (巨熊 / 対人攻撃 / 駐屯防衛 3タブ) -->
 <div id="tierModal" class="modal-backdrop" onclick="if(event.target===this) closeModal('tierModal')">
-  <div class="modal">
+  <div class="modal" style="max-width: 820px;">
     <div class="modal-header">
-      <h3 id="tierModalTitle" style="color: var(--accent);">🏆 S1〜S8 巨熊狩猟 環境Tier・詳細仕様解説</h3>
+      <h3 id="tierModalTitle" style="color: var(--accent);">🏆 環境Tier・乗り手左端 早見ガイド</h3>
       <button class="btn-secondary" onclick="closeModal('tierModal')">閉じる</button>
     </div>
-    <div id="tierModalBody" class="modal-body"></div>
+    <div class="modal-body">
+      <div class="inspect-tabs" role="tablist">
+        <button type="button" id="tabTierBear" class="inspect-tab-btn active" onclick="switchTierGuideTab('bear')">🐻 巨熊狩猟</button>
+        <button type="button" id="tabTierPvpAtk" class="inspect-tab-btn" onclick="switchTierGuideTab('pvp_atk')">⚔️ 対人攻撃集結（PvP）</button>
+        <button type="button" id="tabTierPvpDef" class="inspect-tab-btn" onclick="switchTierGuideTab('pvp_def')">🛡️ 駐屯防衛（王城・要塞）</button>
+      </div>
+      <div id="tierModalBody"></div>
+    </div>
+  </div>
+</div>
+
+<!-- 同盟4枠 バフ掛け算シミュレーター モーダル -->
+<div id="rallySimModal" class="modal-backdrop" onclick="if(event.target===this) closeModal('rallySimModal')">
+  <div class="modal" style="max-width: 780px;">
+    <div class="modal-header">
+      <h3 style="color: var(--accent);">🧮 同盟4枠 バフ掛け算シミュレーター</h3>
+      <button class="btn-secondary" onclick="closeModal('rallySimModal')">閉じる</button>
+    </div>
+    <div class="modal-body" style="display:flex; flex-direction:column; gap:12px;">
+      <div style="font-size:0.78rem; color:#cbd5e1; line-height:1.5;">
+        集結主と乗り手4人（左端英雄）の組み合わせで、<strong>殺傷×攻撃×ダメ増×敵防御低下の総合火力倍率</strong>と<strong>重複NG・干渉バグ</strong>をリアルタイム診断します。
+      </div>
+      <div class="grid-3">
+        <label class="field">🛡️ 集結主（歩兵）<select id="simLeadInf" onchange="recalcRallySim()"></select></label>
+        <label class="field">🐎 集結主（騎兵）<select id="simLeadCav" onchange="recalcRallySim()"></select></label>
+        <label class="field">🏹 集結主（弓兵）<select id="simLeadArc" onchange="recalcRallySim()"></select></label>
+      </div>
+      <div class="grid-2">
+        <div class="field">
+          <span>⚔️ 乗り手 枠1（左端）</span>
+          <div style="display:flex; gap:6px;">
+            <select id="simJoin0" style="flex:1;" onchange="recalcRallySim()"></select>
+            <select id="simJoinLv0" style="width:72px;" onchange="recalcRallySim()"><option value="5">Lv.5</option><option value="4">Lv.4</option><option value="3">Lv.3</option><option value="2">Lv.2</option><option value="1">Lv.1</option></select>
+          </div>
+        </div>
+        <div class="field">
+          <span>⚔️ 乗り手 枠2（左端）</span>
+          <div style="display:flex; gap:6px;">
+            <select id="simJoin1" style="flex:1;" onchange="recalcRallySim()"></select>
+            <select id="simJoinLv1" style="width:72px;" onchange="recalcRallySim()"><option value="5">Lv.5</option><option value="4">Lv.4</option><option value="3">Lv.3</option><option value="2">Lv.2</option><option value="1">Lv.1</option></select>
+          </div>
+        </div>
+        <div class="field">
+          <span>⚔️ 乗り手 枠3（左端）</span>
+          <div style="display:flex; gap:6px;">
+            <select id="simJoin2" style="flex:1;" onchange="recalcRallySim()"></select>
+            <select id="simJoinLv2" style="width:72px;" onchange="recalcRallySim()"><option value="5">Lv.5</option><option value="4">Lv.4</option><option value="3">Lv.3</option><option value="2">Lv.2</option><option value="1">Lv.1</option></select>
+          </div>
+        </div>
+        <div class="field">
+          <span>⚔️ 乗り手 枠4（左端）</span>
+          <div style="display:flex; gap:6px;">
+            <select id="simJoin3" style="flex:1;" onchange="recalcRallySim()"></select>
+            <select id="simJoinLv3" style="width:72px;" onchange="recalcRallySim()"><option value="5">Lv.5</option><option value="4">Lv.4</option><option value="3">Lv.3</option><option value="2">Lv.2</option><option value="1">Lv.1</option></select>
+          </div>
+        </div>
+      </div>
+      <div id="rallySimResult" class="sim-result-box"></div>
+      <div style="display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+        <button type="button" class="btn-blue" onclick="applyIdeal4SlotPreset()">✨ 鉄板バランス4枠をセット</button>
+        <button type="button" class="btn-accent" onclick="copyRallySimResult()">📋 診断結果をコピー</button>
+      </div>
+    </div>
   </div>
 </div>
 
@@ -2298,6 +2490,7 @@
       masterData = normalizeMasterConsistency(cachedMaster, true);
     }
     loadUserState();
+    renderPresetButtonsUI();
     syncSettingsModalUI();
     initFirebase();
     renderAll();
@@ -2529,6 +2722,64 @@
     localStorage.setItem(STORAGE_KEY, JSON.stringify(userState));
   }
 
+  const PRESET_STORAGE_KEY = "rbn_bear_presets_v1";
+  const PRESET_NAMES = ["① 通常", "② バフ全開", "③ 消耗時"];
+  let activePresetSlot = -1;
+
+  function loadAllBearPresets() {
+    try {
+      const raw = localStorage.getItem(PRESET_STORAGE_KEY);
+      if (!raw) return [null, null, null];
+      const arr = JSON.parse(raw);
+      return Array.isArray(arr) ? [arr[0] || null, arr[1] || null, arr[2] || null] : [null, null, null];
+    } catch (_) {
+      return [null, null, null];
+    }
+  }
+
+  function renderPresetButtonsUI() {
+    const presets = loadAllBearPresets();
+    for (let i = 0; i < 3; i++) {
+      const btn = document.getElementById(`presetBtn${i}`);
+      if (!btn) continue;
+      const saved = !!presets[i];
+      btn.textContent = saved ? `${PRESET_NAMES[i]} ●` : PRESET_NAMES[i];
+      btn.classList.toggle("saved", saved);
+      btn.classList.toggle("active", activePresetSlot === i);
+    }
+  }
+
+  function saveBearPreset() {
+    saveUserState();
+    const slotEl = document.getElementById("presetSaveSlot");
+    const slot = slotEl ? Math.min(2, Math.max(0, Number(slotEl.value) || 0)) : 0;
+    const presets = loadAllBearPresets();
+    presets[slot] = JSON.parse(JSON.stringify(userState));
+    try {
+      localStorage.setItem(PRESET_STORAGE_KEY, JSON.stringify(presets));
+    } catch (_) {}
+    activePresetSlot = slot;
+    renderPresetButtonsUI();
+    showToast(`💾 現在の設定を「${PRESET_NAMES[slot]}」へ保存しました`, "ok");
+  }
+
+  function loadBearPreset(slot) {
+    const presets = loadAllBearPresets();
+    if (!presets[slot]) {
+      const slotEl = document.getElementById("presetSaveSlot");
+      if (slotEl) slotEl.value = String(slot);
+      showToast(`ℹ️ 「${PRESET_NAMES[slot]}」は未保存です。右の「💾 現在値を保存」で登録できます`, "info");
+      return;
+    }
+    userState = { ...userState, ...JSON.parse(JSON.stringify(presets[slot])) };
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(userState));
+    activePresetSlot = slot;
+    loadUserState();
+    renderAll();
+    renderPresetButtonsUI();
+    showToast(`✅ プリセット「${PRESET_NAMES[slot]}」を読み込みました`, "ok");
+  }
+
   function reloadBearPage() {
     showToast("🔄 最新状態へ再読み込み中...", "info");
     setTimeout(() => window.location.reload(), 120);
@@ -2559,9 +2810,81 @@
     recalc();
   }
 
+  let activeTierGuideTab = "bear";
+
+  const PVP_GUIDE_DATA = {
+    pvp_atk: {
+      title: "⚔️ 対人攻撃集結（王城戦・要塞戦・KvK）乗り手左端ガイド",
+      sections: [
+        {
+          heading: "1. 対人攻撃集結の左端（第1遠征スキル）最優先 Sランク",
+          items: [
+            "殺傷力UP（常時100%）： チェンコ(SR)・アマデウス(S1)・インウー(SR)（+25%・重複可）",
+            "攻撃力UP（常時100%）： あまね(SR)・マーゴ(S4)・ルナ(S8)（+25%・重複可）",
+            "複合＆防御デバフ（常時100%）： レン&ロン(S7・攻+15%/殺+10%)、アイヴァ(S7・敵総防御-25%)、ビビアン(S5・敵被ダメ+25% ※ペーラ集結主とは干渉注意)"
+          ]
+        },
+        {
+          heading: "2. 次点・状況枠（Aランク）＆ 重複不可の注意",
+          items: [
+            "攻防バランス常時枠（重複可）： スルード(S5・歩弓与ダメ+15%&被ダメ-15%)、ヒルデ(S2・攻撃+15%&防御+10%)、ヤン(S6・4T毎100%追撃)",
+            "確率発動枠（集結内に各1人まで）： ペーラ(S3)・マリン(S2)・ローザ(S4)・イェーガー(S3)・リズ(S8) は重複不可のため、集結主や他乗り手と被らない場合のみ投入",
+            "4枠構成の鉄則： 対人戦は『殺傷2＋攻撃1＋防御デバフ/被ダメ増1』など別カテゴリを混ぜて掛け算にするのが最強です。"
+          ]
+        },
+        {
+          heading: "3. 対人攻撃集結の左端に入れてはいけない英雄",
+          items: [
+            "発展・採集・周回系： スミス(R)・フォルスト(R)・エドウィン(R)・オリーブ(R)・ダイアナ(SR)・サロ(S1)",
+            "純耐久系（防衛向き）： ハワード・クイン・ゴードン・トリトン等は駐屯防衛用であり、攻撃集結の左端に入れると火力枠を潰してしまいます。"
+          ]
+        }
+      ]
+    },
+    pvp_def: {
+      title: "🛡️ 駐屯防衛（王城・要塞・都市防衛）乗り手左端ガイド",
+      sections: [
+        {
+          heading: "1. 駐屯防衛の左端（第1遠征スキル）最優先 Sランク（常時100%・重複可）",
+          items: [
+            "味方被ダメージ軽減： ハワード(SR・被ダメ-20%)、クイン(SR・被ダメ-20%)",
+            "味方HP・防御力UP： ゴードン(SR・全部隊HP+25%)、トリトン(S6・全部隊防御UP)、ディエゴ(S8・HP/防御UP)",
+            "敵火力ダウン（デバフ）： エリック(S3・敵攻撃力低下)、チャールズ(S7・敵殺傷力低下)、ファハド(SR・敵与ダメージ低下)"
+          ]
+        },
+        {
+          heading: "2. 優秀な攻防両立・確率軽減枠（Aランク）",
+          items: [
+            "攻防バランス常時枠（重複可）： スルード(S5・歩弓被ダメ-15%&与ダメ+15%)、ヒルデ(S2・防御+10%&攻撃+15%)",
+            "確率・周期被ダメ軽減（重複注意）： ヘルガ(S1)・ジェベル(S1)・龍飛(S5)・ソフィア(S6)・アルカ(S4) は確率/周期発動のため同キャラ重複を避けて1人ずつ混ぜるのが有効"
+          ]
+        },
+        {
+          heading: "3. 駐屯防衛の4枠組み方＆絶対NG英雄",
+          items: [
+            "防衛4枠の鉄則： 『被ダメ軽減（ハワード/クイン）＋ HP増加（ゴードン）＋ 敵火力低下（エリック/チャールズ/ファハド）』を混ぜると耐久力が乗算で劇的に跳ね上がります。",
+            "防衛左端NG： 採集R英雄4名・ダイアナ(SR)・純攻撃バフのみの低Lvスキルは、上位の防衛スキル枠を追い出してしまうため絶対に左端へ置かないでください。"
+          ]
+        }
+      ]
+    }
+  };
+
+  function switchTierGuideTab(tabKey) {
+    activeTierGuideTab = tabKey || "bear";
+    ["bear", "pvp_atk", "pvp_def"].forEach((k) => {
+      const id = k === "bear" ? "tabTierBear" : k === "pvp_atk" ? "tabTierPvpAtk" : "tabTierPvpDef";
+      const btn = document.getElementById(id);
+      if (btn) btn.classList.toggle("active", activeTierGuideTab === k);
+    });
+    renderTierModalContent();
+  }
+
   function renderTierModalContent() {
-    const guide = masterData.tierGuide || DEFAULT_MASTER.tierGuide;
-    document.getElementById("tierModalTitle").textContent = guide.title || "🏆 巨熊狩猟 環境Tier・詳細仕様解説";
+    const guide = activeTierGuideTab === "bear"
+      ? (masterData.tierGuide || DEFAULT_MASTER.tierGuide)
+      : (PVP_GUIDE_DATA[activeTierGuideTab] || PVP_GUIDE_DATA.pvp_atk);
+    document.getElementById("tierModalTitle").textContent = guide.title || "🏆 環境Tier・乗り手左端 早見ガイド";
     const bodyEl = document.getElementById("tierModalBody");
     bodyEl.innerHTML = (guide.sections || []).map(sec => {
       const lis = (sec.items || []).map(item => {
@@ -2576,8 +2899,172 @@
   }
 
   function openTierModal() {
-    renderTierModalContent();
+    switchTierGuideTab("bear");
     openModal("tierModal");
+  }
+
+  // ==================== 同盟4枠 バフ掛け算シミュレーター ====================
+  function openRallySimModal() {
+    const pools = masterData.rallyPools || { inf: [], cav: [], arc: [] };
+    const fillLead = (elId, list, val) => {
+      const sel = document.getElementById(elId);
+      if (!sel) return;
+      sel.innerHTML = (list || []).map(n => `<option value="${n}">${n}</option>`).join("");
+      if (list && list.includes(val)) sel.value = val;
+    };
+    fillLead("simLeadInf", pools.inf, userState.rallyInf);
+    fillLead("simLeadCav", pools.cav, userState.rallyCav);
+    fillLead("simLeadArc", pools.arc, userState.rallyArc);
+
+    const joinHeroes = (masterData.heroes || []).filter(h => h && h.buffType !== "invalid");
+    const optHtml = `<option value="">（なし / 空枠）</option>` + joinHeroes.map(h =>
+      `<option value="${h.id}">${h.name}${h.unique ? " [重複不可]" : ""}</option>`
+    ).join("");
+
+    // 既定は現在の推奨上位4名（重複可優先）を初期セット
+    const defaults = ["chenko", "inwoo", "amane", "margot"];
+    for (let i = 0; i < 4; i++) {
+      const sel = document.getElementById(`simJoin${i}`);
+      const lvSel = document.getElementById(`simJoinLv${i}`);
+      if (sel) {
+        sel.innerHTML = optHtml;
+        const pick = joinHeroes.find(h => h.id === defaults[i]) ? defaults[i] : (joinHeroes[i]?.id || "");
+        sel.value = pick;
+      }
+      if (lvSel) lvSel.value = "5";
+    }
+    recalcRallySim();
+    openModal("rallySimModal");
+  }
+
+  function applyIdeal4SlotPreset() {
+    const ids = ["chenko", "amane", "aiva", "renron"];
+    const joinHeroes = (masterData.heroes || []).filter(h => h && h.buffType !== "invalid");
+    const fallbackIds = ["chenko", "inwoo", "amane", "margot"];
+    for (let i = 0; i < 4; i++) {
+      const sel = document.getElementById(`simJoin${i}`);
+      const lvSel = document.getElementById(`simJoinLv${i}`);
+      if (!sel) continue;
+      const targetId = joinHeroes.some(h => h.id === ids[i]) ? ids[i] : fallbackIds[i];
+      if (joinHeroes.some(h => h.id === targetId)) sel.value = targetId;
+      if (lvSel) lvSel.value = "5";
+    }
+    recalcRallySim();
+    showToast("✨ 殺傷・攻撃・防御低下の掛け算バランス4枠をセットしました", "ok");
+  }
+
+  function recalcRallySim() {
+    const resEl = document.getElementById("rallySimResult");
+    if (!resEl) return;
+    const leadInf = document.getElementById("simLeadInf")?.value || "";
+    const leadCav = document.getElementById("simLeadCav")?.value || "";
+    const leadArc = document.getElementById("simLeadArc")?.value || "";
+    const leads = [leadInf, leadCav, leadArc];
+
+    let sumLeth = 0;
+    let sumAtk = 0;
+    let sumDmg = 0;
+    let sumDefDown = 0;
+    const warns = [];
+    const seenUniqueJoinIds = new Map();
+    const chosenNames = [];
+
+    if (leadCav.includes("ペーラ") && leadInf.includes("ゾーイ")) {
+      warns.push({ type: "err", text: "⚠️ 集結主干渉：ペーラ(騎) × ゾーイ(歩) はデバフ枠が干渉し火力が低下します。" });
+    }
+
+    for (let i = 0; i < 4; i++) {
+      const hid = document.getElementById(`simJoin${i}`)?.value || "";
+      const lv = Number(document.getElementById(`simJoinLv${i}`)?.value || 5);
+      if (!hid) continue;
+      const h = (masterData.heroes || []).find(x => x.id === hid);
+      if (!h) continue;
+      chosenNames.push(`${h.name}(Lv.${lv})`);
+
+      const lvObj = normalizeHeroLvMap(h.lv);
+      const mag = lvObj[lv] || lvObj[5] || 0;
+      const effPct = mag * (calcEffectiveTurns(h.chance, h.dur) / 10);
+
+      // ペーラ集結主 × ビビアン乗り手の干渉警告
+      if (leadCav.includes("ペーラ") && h.id === "vivian") {
+        warns.push({ type: "err", text: "⚠️ 干渉バグ注意：集結主「ペーラ」に「ビビアン」が乗るとペーラのスキルを上書きして火力が下がる既知仕様があります。" });
+      }
+
+      // 重複不可チェック（集結主との重複・乗り手同士の重複）
+      let isDuplicated = false;
+      if (h.unique) {
+        if (h.rallyAlias && leads.includes(h.rallyAlias)) {
+          isDuplicated = true;
+          warns.push({ type: "err", text: `⚠️ 重複無効：枠${i + 1}「${h.name}」は集結主と重複しているため上書き・無効化されます。` });
+        } else if (seenUniqueJoinIds.has(h.id)) {
+          isDuplicated = true;
+          warns.push({ type: "err", text: `⚠️ 重複無効：枠${i + 1}「${h.name}」は枠${seenUniqueJoinIds.get(h.id)}と重複しているため加算されません。` });
+        } else {
+          seenUniqueJoinIds.set(h.id, i + 1);
+        }
+      }
+
+      if (isDuplicated) continue;
+
+      if (h.id === "renron") {
+        // レン&ロンは 攻撃+15% / 殺傷+10%（Lv比例で3:2配分）
+        sumAtk += effPct * 0.6;
+        sumLeth += effPct * 0.4;
+      } else if (h.id === "aiva") {
+        sumDefDown += effPct;
+      } else if (h.buffType === "leth") {
+        sumLeth += effPct;
+      } else if (h.buffType === "atk") {
+        sumAtk += effPct;
+      } else {
+        sumDmg += effPct;
+      }
+    }
+
+    const mLeth = 1 + sumLeth / 100;
+    const mAtk = 1 + sumAtk / 100;
+    const mDmg = 1 + sumDmg / 100;
+    // 敵防御低下（-25%で概ね与ダメ 1 / (1 - d) 相当の実効増幅、最大上限キャップ付き）
+    const mDef = sumDefDown > 0 ? (1 / Math.max(0.4, 1 - sumDefDown / 100)) : 1;
+    const totalMult = mLeth * mAtk * mDmg * mDef;
+
+    const activeBuckets = [sumLeth > 0, sumAtk > 0, sumDmg > 0, sumDefDown > 0].filter(Boolean).length;
+    if (chosenNames.length === 4 && activeBuckets === 1) {
+      warns.push({ type: "info", text: "💡 4枠すべて同じカテゴリに偏っています。殺傷UP＋攻撃UP＋デバフ等を混ぜると掛け算でさらに伸びます。" });
+    }
+    if (warns.length === 0 && chosenNames.length > 0) {
+      warns.push({ type: "ok", text: "✅ 重複NG・スキル干渉なしのクリーンな4枠構成です！" });
+    }
+
+    window._lastRallySimText = [
+      `🧮 RBN 巨熊 4枠バフ診断（総合倍率：×${totalMult.toFixed(2)}倍）`,
+      `集結主：${leadInf} / ${leadCav} / ${leadArc}`,
+      `乗り手4枠：${chosenNames.join(" / ") || "未選択"}`,
+      `内訳：殺傷+${sumLeth.toFixed(1)}% × 攻撃+${sumAtk.toFixed(1)}% × ダメ増+${sumDmg.toFixed(1)}%${sumDefDown > 0 ? ` × 敵防-${sumDefDown.toFixed(1)}%` : ""}`,
+      ...warns.map(w => w.text)
+    ].join("\n");
+
+    resEl.innerHTML = `
+      <div style="display:flex; align-items:baseline; justify-content:space-between; flex-wrap:wrap; gap:8px;">
+        <span style="font-size:0.84rem; font-weight:700; color:#e0f2fe;">乗り手4枠 総合期待火力倍率（乗算合成）</span>
+        <span class="sim-total-mult">× ${totalMult.toFixed(2)} 倍</span>
+      </div>
+      <div class="sim-breakdown-grid">
+        <div class="sim-breakdown-cell"><div style="color:var(--muted);">💥 殺傷力枠</div><strong>+${sumLeth.toFixed(1)}%</strong>（×${mLeth.toFixed(2)}）</div>
+        <div class="sim-breakdown-cell"><div style="color:var(--muted);">⚔️ 攻撃力枠</div><strong>+${sumAtk.toFixed(1)}%</strong>（×${mAtk.toFixed(2)}）</div>
+        <div class="sim-breakdown-cell"><div style="color:var(--muted);">🔥 与/被ダメ枠</div><strong>+${sumDmg.toFixed(1)}%</strong>（×${mDmg.toFixed(2)}）</div>
+        <div class="sim-breakdown-cell"><div style="color:var(--muted);">🛡️ 敵防御低下</div><strong>-${sumDefDown.toFixed(1)}%</strong>（×${mDef.toFixed(2)}）</div>
+      </div>
+      <div class="sim-warn-list">
+        ${warns.map(w => `<div class="sim-warn-item ${w.type}">${w.text}</div>`).join("")}
+      </div>
+    `;
+  }
+
+  async function copyRallySimResult() {
+    if (!window._lastRallySimText) return;
+    const ok = await RBNSuite.safeCopyText(window._lastRallySimText);
+    showToast(ok ? "📋 4枠診断結果をコピーしました！" : "コピーに失敗しました", ok ? "ok" : "error");
   }
 
   function getAllowedNamesForType(typeKey) {
@@ -3782,7 +4269,7 @@ ${currentJson}`;
 
   // 全モーダルで ESC キー閉じ対応
   RBNSuite.enableModalEscapeClose(() => {
-    ["appSettingsModal", "inspectModal", "tierModal", "heroEditModal", "dataModal"].forEach(closeModal);
+    ["appSettingsModal", "inspectModal", "tierModal", "rallySimModal", "heroEditModal", "dataModal"].forEach(closeModal);
     if (!troopOcrRunning) closeModal("troopOcrModal");
   });
 
@@ -3847,7 +4334,7 @@ ${currentJson}`;
   // ==========================================
   // 8. 部隊一覧スクショAI読込＆ランク別チェック選択機能
   // ==========================================
-  const TROOP_OCR_DEFAULT_MODELS = ["gemini-flash-preview", "gemini-2.5-flash", "gemini-flash-lite-latest"];
+  const TROOP_OCR_DEFAULT_MODELS = ["gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-flash-latest"];
   const TROOP_RANK_SCORE_TABLE = [
     ["真金", 120],
     ["黄金", 115],
@@ -3884,17 +4371,9 @@ ${currentJson}`;
   function populateTroopOcrModels() {
     const sel = document.getElementById("troopOcrModelSelect");
     if (!sel) return;
-    let storedList = [];
-    let selectedModel = "";
-    try {
-      selectedModel = String(localStorage.getItem("ks_gemini_model") || "").trim();
-      const raw = localStorage.getItem("ks_available_models");
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed)) storedList = parsed.filter(m => typeof m === "string" && m.trim());
-      }
-    } catch (_) {}
-    const merged = [...new Set([selectedModel, ...storedList, ...TROOP_OCR_DEFAULT_MODELS].filter(Boolean))];
+    const merged = RBNSuite.getPrioritizedGeminiModels
+      ? RBNSuite.getPrioritizedGeminiModels()
+      : [...TROOP_OCR_DEFAULT_MODELS];
     sel.innerHTML = "";
     merged.forEach(m => {
       const opt = document.createElement("option");
@@ -3902,7 +4381,7 @@ ${currentJson}`;
       opt.textContent = m;
       sel.appendChild(opt);
     });
-    sel.value = selectedModel || TROOP_OCR_DEFAULT_MODELS[0];
+    sel.value = merged[0] || TROOP_OCR_DEFAULT_MODELS[0];
   }
 
   function updateTroopOcrApiStatus() {
@@ -4105,54 +4584,75 @@ ${currentJson}`;
 
     const sel = document.getElementById("troopOcrModelSelect");
     const primary = (sel && sel.value ? sel.value.trim() : "") || TROOP_OCR_DEFAULT_MODELS[0];
-    const modelsToTry = [...new Set([primary, ...TROOP_OCR_DEFAULT_MODELS])];
+    const modelsToTry = RBNSuite.getPrioritizedGeminiModels
+      ? RBNSuite.getPrioritizedGeminiModels(primary)
+      : [...new Set([primary, ...TROOP_OCR_DEFAULT_MODELS])];
     let lastError = null;
 
-    for (let i = 0; i < modelsToTry.length; i++) {
-      const modelName = modelsToTry[i];
-      for (let attempt = 1; attempt <= 2; attempt++) {
-        if (onStatus) {
-          onStatus(attempt > 1 ? `${modelName} で再試行中 (${attempt}/2)...` : `${modelName} で解析中...`);
-        }
-        try {
-          const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelName)}:generateContent?key=${encodeURIComponent(apiKey)}`;
-          const res = await fetch(url, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              contents: [{ parts: [{ text: prompt }, { inline_data: { mime_type: inlineImg.mimeType, data: inlineImg.data } }] }],
-              generationConfig: { temperature: 0.1, responseMimeType: "application/json" }
-            })
-          });
-          let data = null;
-          try { data = await res.json(); } catch (_) {}
-          if (!res.ok) {
-            const errMsg = data?.error?.message || `HTTP ${res.status}`;
-            const retryable = res.status === 429 || res.status === 503 || /high demand|overloaded|unavailable|resource exhausted/i.test(errMsg);
-            if (retryable) {
-              lastError = new Error(`[${modelName}] ${errMsg}`);
-              if (attempt < 2) {
-                await new Promise(r => setTimeout(r, 1400));
-                continue;
+    const tryList = async (list) => {
+      for (let i = 0; i < list.length; i++) {
+        const modelName = list[i];
+        for (let attempt = 1; attempt <= 2; attempt++) {
+          if (onStatus) {
+            onStatus(attempt > 1 ? `${modelName} で再試行中 (${attempt}/2)...` : `${modelName} で解析中...`);
+          }
+          try {
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelName)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+            const res = await fetch(url, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                contents: [{ parts: [{ text: prompt }, { inline_data: { mime_type: inlineImg.mimeType, data: inlineImg.data } }] }],
+                generationConfig: { temperature: 0.1, responseMimeType: "application/json" }
+              })
+            });
+            let data = null;
+            try { data = await res.json(); } catch (_) {}
+            if (!res.ok) {
+              const errMsg = data?.error?.message || `HTTP ${res.status}`;
+              const retryable = res.status === 404 || res.status === 429 || res.status === 503 || /high demand|overloaded|unavailable|resource exhausted|not found|no longer available/i.test(errMsg);
+              if (retryable) {
+                lastError = new Error(`[${modelName}] ${errMsg}`);
+                if (res.status !== 404 && !/not found|no longer available/i.test(errMsg) && attempt < 2) {
+                  await new Promise(r => setTimeout(r, 1400));
+                  continue;
+                }
+                break;
               }
+              throw new Error(`[${modelName}] ${errMsg}`);
+            }
+            const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || "";
+            if (!rawText) throw new Error(`[${modelName}] 応答が空でした`);
+            const parsed = extractTroopJsonFromText(rawText);
+            const troops = Array.isArray(parsed) ? parsed : Array.isArray(parsed?.troops) ? parsed.troops : [];
+            return { troops, modelUsed: modelName };
+          } catch (err) {
+            lastError = err;
+            if (i < list.length - 1 && /404|429|503|high demand|overloaded|unavailable|not found|no longer available/i.test(err.message || "")) {
               break;
             }
-            throw new Error(`[${modelName}] ${errMsg}`);
+            if (attempt >= 2) throw err;
           }
-          const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || "";
-          if (!rawText) throw new Error(`[${modelName}] 応答が空でした`);
-          const parsed = extractTroopJsonFromText(rawText);
-          const troops = Array.isArray(parsed) ? parsed : Array.isArray(parsed?.troops) ? parsed.troops : [];
-          return { troops, modelUsed: modelName };
-        } catch (err) {
-          lastError = err;
-          if (i < modelsToTry.length - 1 && /429|503|high demand|overloaded|unavailable|not found/i.test(err.message || "")) {
-            break;
-          }
-          if (attempt >= 2) throw err;
         }
       }
+      return null;
+    };
+
+    let found = await tryList(modelsToTry);
+    if (found) return found;
+
+    if (RBNSuite.discoverAvailableGeminiModels) {
+      try {
+        if (onStatus) onStatus("利用可能なGeminiモデルを自動検索して再試行中...");
+        const discovered = await RBNSuite.discoverAvailableGeminiModels(apiKey);
+        const fresh = discovered.filter(m => !modelsToTry.includes(m)).slice(0, 3);
+        if (fresh.length > 0) {
+          found = await tryList(fresh);
+          if (found) return found;
+        }
+      } catch (_) {}
     }
+
     throw lastError || new Error("AI解析に失敗しました");
   }
 

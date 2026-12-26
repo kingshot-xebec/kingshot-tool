@@ -1504,6 +1504,7 @@
       <div id="coordInfo" class="info hide-on-mobile">選択座標：なし</div>
       <div id="zoomInfo" class="info hide-on-mobile">倍率：100%</div>
       <button id="resetBtn" type="button">表示リセット</button>
+      <button id="jumpMyCityBtn" type="button" title="登録した自分の都市へワンタップで移動">⭐ マイ都市</button>
       <button id="reloadPageBtn" type="button" title="ページを再読み込みして最新の状態に更新">🔄 再読込</button>
       <button id="exportPngBtn" class="success" type="button">PNG保存</button>
       <button id="uiModeToggleBtn" class="ui-switch-btn" type="button" title="PC表示とスマホ表示を手動切り替え">スマホUIへ切替</button>
@@ -1540,8 +1541,10 @@
     <div id="canvasWrap" class="canvas-wrap">
       <canvas id="mapCanvas"></canvas>
 
-      <!-- マップ右上フローティング：凡例 -->
-      <div class="map-float-top">
+      <!-- マップ右上フローティング：熊距離・領地・凡例 -->
+      <div class="map-float-top" style="display:flex; gap:6px; align-items:flex-start; flex-wrap:wrap; justify-content:flex-end;">
+        <button id="mapBearRingsBtn" class="map-legend-btn" type="button" title="熊罠からの距離リング（1〜3圏）を表示切替">🎯 熊距離</button>
+        <button id="mapTerritoryBtn" class="map-legend-btn" type="button" title="同盟本部・旗の領地範囲を表示切替">🚩 領地</button>
         <div class="map-legend-wrap">
           <button id="mapLegendToggleBtn" class="map-legend-btn" type="button">？ 凡例</button>
           <div id="mapLegendBox" class="map-legend-box">
@@ -2402,6 +2405,14 @@
     let mobileTab = "map";
     let rosterSearchQuery = "";
     let rosterPlacementFilter = "all";
+    const MY_CITY_STORAGE_KEY = "rbn_map_my_city_id_v1";
+    let myCityMemberId = null;
+    try {
+      const savedMyId = localStorage.getItem(MY_CITY_STORAGE_KEY);
+      if (savedMyId && /^\d+$/.test(savedMyId)) myCityMemberId = Number(savedMyId);
+    } catch (_) {}
+    let showBearRings = false;
+    let showTerritoryOverlay = false;
     let highlightPulseTarget = null;
     let highlightPulseUntil = 0;
     let highlightPulseRaf = 0;
@@ -2447,6 +2458,49 @@
       }
     }
 
+    function getEntityCenterGrid(ent) {
+      const def = FACILITY_TYPES[ent.type] || FACILITY_TYPES.city;
+      const half = (def.size - 1) / 2;
+      return { cx: ent.x - half, cy: ent.y - half, size: def.size };
+    }
+
+    function getNearestBearTrapInfo(bx, by, size = 2) {
+      const traps = getAllMapEntities().filter((e) => e.type === "trap" && e.x !== null && e.y !== null);
+      if (traps.length === 0) return null;
+      const half = (size - 1) / 2;
+      const cx = bx - half;
+      const cy = by - half;
+      let best = null;
+      traps.forEach((tr) => {
+        const tc = getEntityCenterGrid(tr);
+        const dx = cx - tc.cx;
+        const dy = cy - tc.cy;
+        const dist = Math.hypot(dx, dy);
+        // 熊罠(3×3)の外縁から都市外縁までのチェビシェフ距離でおおよその「列（圏）」を判定
+        const edgeGap = Math.max(Math.abs(dx), Math.abs(dy)) - (size + tc.size) / 2;
+        const ring = edgeGap <= 2.1 ? 1 : edgeGap <= 5.1 ? 2 : edgeGap <= 8.5 ? 3 : 4;
+        if (!best || dist < best.dist) {
+          best = { trap: tr, dist, ring };
+        }
+      });
+      return best;
+    }
+
+    function getTerritoryBoxForEntity(ent, overrideBase = null) {
+      if (!ent) return null;
+      const bx = overrideBase ? overrideBase.x : ent.x;
+      const by = overrideBase ? overrideBase.y : ent.y;
+      if (bx === null || by === null) return null;
+      // 旗(1×1)→周囲3マス(7×7)、本部(3×3)→周囲6マス(15×15)
+      if (ent.type === "flag") {
+        return { bx: bx + 3, by: by + 3, size: 7, stroke: "rgba(192, 132, 252, 0.85)", fill: "rgba(168, 85, 247, 0.11)" };
+      }
+      if (ent.type === "hq") {
+        return { bx: bx + 6, by: by + 6, size: 15, stroke: "rgba(251, 191, 36, 0.85)", fill: "rgba(245, 158, 11, 0.10)" };
+      }
+      return null;
+    }
+
     function buildPopupContentForGrid(gx, gy) {
       if (gx < 0 || gx >= cols || gy < 0 || gy >= rows) {
         return {
@@ -2459,14 +2513,20 @@
       if (hitEnt) {
         const def = FACILITY_TYPES[hitEnt.type] || FACILITY_TYPES.city;
         const gBase = gridToGame(hitEnt.x, hitEnt.y);
+        const trapInfo = hitEnt.type !== "trap" ? getNearestBearTrapInfo(hitEnt.x, hitEnt.y, def.size) : null;
+        const trapText = trapInfo
+          ? ` ／ 🐻 ${trapInfo.trap.name || "熊罠"}まで ${trapInfo.dist.toFixed(1)}マス${trapInfo.ring <= 3 ? `（第${trapInfo.ring}圏）` : ""}`
+          : "";
         return {
           main: `${def.label}「${hitEnt.name}」 (${gBase.x}, ${gBase.y})`,
-          sub: `選択マス：(${gCoord.x}, ${gCoord.y}) ／ サイズ ${def.size}×${def.size}`
+          sub: `選択マス：(${gCoord.x}, ${gCoord.y}) ／ サイズ ${def.size}×${def.size}${trapText}`
         };
       }
+      const emptyTrapInfo = getNearestBearTrapInfo(gx, gy, 2);
+      const emptyTrapText = emptyTrapInfo ? ` ／ 最寄り熊罠まで約 ${emptyTrapInfo.dist.toFixed(1)}マス` : "";
       return {
         main: `座標 (${gCoord.x}, ${gCoord.y})`,
-        sub: "空きマス"
+        sub: `空きマス${emptyTrapText}`
       };
     }
 
@@ -3437,6 +3497,54 @@
       }
 
       const all = getAllMapEntities().filter((ent) => ent.x !== null && ent.y !== null);
+
+      // 領地範囲オーバーレイ（トグルON時は全本部・全旗／OFF時でも選択中・ドラッグ中の本部・旗を表示）
+      const territoryTargets = [];
+      all.forEach((ent) => {
+        if (ent.type !== "flag" && ent.type !== "hq") return;
+        const isSel = selectedTarget && selectedTarget.kind === ent.kind && selectedTarget.id === ent.id;
+        const isDrag = draggingTarget && draggingTarget.kind === ent.kind && draggingTarget.id === ent.id;
+        if (showTerritoryOverlay || isSel || isDrag) {
+          const box = getTerritoryBoxForEntity(ent, isDrag && dragPreviewGridBase ? dragPreviewGridBase : null);
+          if (box) territoryTargets.push(box);
+        }
+      });
+      if (territoryTargets.length > 0) {
+        territoryTargets.forEach((tb) => {
+          const tiles = getAreaTiles(tb.bx, tb.by, tb.size);
+          for (const t of tiles) {
+            if (t.x >= 0 && t.x < cols && t.y >= 0 && t.y < rows) {
+              drawDiamond(t.x, t.y, { fillStyle: tb.fill, lineWidth: 0 });
+            }
+          }
+          drawAreaOutline(tb.bx, tb.by, tb.size, tb.stroke, 1.8);
+        });
+      }
+
+      // 熊罠距離リング（トグルON時：最寄り熊罠からの1〜3圏を色分け表示）
+      if (showBearRings) {
+        const traps = all.filter((e) => e.type === "trap");
+        if (traps.length > 0) {
+          for (let y = 0; y < rows; y++) {
+            for (let x = 0; x < cols; x++) {
+              let bestEdge = Infinity;
+              for (const tr of traps) {
+                const tc = getEntityCenterGrid(tr);
+                const edge = Math.max(Math.abs(x - tc.cx), Math.abs(y - tc.cy)) - tc.size / 2;
+                if (edge < bestEdge) bestEdge = edge;
+              }
+              if (bestEdge > 0 && bestEdge <= 2.5) {
+                drawDiamond(x, y, { fillStyle: "rgba(248, 113, 113, 0.19)", lineWidth: 0 });
+              } else if (bestEdge > 2.5 && bestEdge <= 5.5) {
+                drawDiamond(x, y, { fillStyle: "rgba(251, 191, 36, 0.14)", lineWidth: 0 });
+              } else if (bestEdge > 5.5 && bestEdge <= 8.5) {
+                drawDiamond(x, y, { fillStyle: "rgba(56, 189, 248, 0.11)", lineWidth: 0 });
+              }
+            }
+          }
+        }
+      }
+
       all.sort((a, b) => {
         const aSel = selectedTarget && selectedTarget.kind === a.kind && selectedTarget.id === a.id ? 1 : 0;
         const bSel = selectedTarget && selectedTarget.kind === b.kind && selectedTarget.id === b.id ? 1 : 0;
@@ -3468,8 +3576,8 @@
             ent.x,
             ent.y,
             def.size,
-            isSelected ? "#ffffff" : def.borderStroke,
-            isSelected ? 2.8 : 2.2
+            isSelected ? "#ffffff" : (ent.kind === "member" && myCityMemberId === ent.id ? "#facc15" : def.borderStroke),
+            isSelected ? 2.8 : (ent.kind === "member" && myCityMemberId === ent.id ? 3.0 : 2.2)
           );
           if (
             highlightPulseTarget &&
@@ -4060,19 +4168,43 @@
             mapSelAvatar.classList.remove("show");
           }
         }
-        mapSelTitle.textContent = `${selectedEnt.kind === "member" ? "👤" : "🏛️"} ${selectedEnt.name || "名称未設定"}`;
-        mapSelSub.textContent = `${rankText ? rankText + " ｜ " : ""}座標 X:${gBase.x}, Y:${gBase.y}`;
+        const isMyCity = selectedEnt.kind === "member" && myCityMemberId === selectedEnt.id;
+        const trapInfo = selectedEnt.type !== "trap" ? getNearestBearTrapInfo(selectedEnt.x, selectedEnt.y, eDef.size) : null;
+        const trapLabel = trapInfo
+          ? ` ｜ 🐻 ${trapInfo.trap.name || "熊罠"}まで ${trapInfo.dist.toFixed(1)}マス${trapInfo.ring <= 3 ? `(第${trapInfo.ring}圏)` : ""}`
+          : "";
+        mapSelTitle.textContent = `${isMyCity ? "⭐ " : ""}${selectedEnt.kind === "member" ? "👤" : "🏛️"} ${selectedEnt.name || "名称未設定"}`;
+        mapSelSub.textContent = `${rankText ? rankText + " ｜ " : ""}座標 X:${gBase.x}, Y:${gBase.y}${trapLabel}`;
         mapSelActions.innerHTML = "";
 
+        const mkBtn = (label, cls, handler) => {
+          const b = document.createElement("button");
+          b.type = "button";
+          if (cls) b.className = cls;
+          b.textContent = label;
+          b.addEventListener("click", handler);
+          return b;
+        };
+
+        if (selectedEnt.kind === "member") {
+          mapSelActions.append(
+            mkBtn(isMyCity ? "★ マイ都市を解除" : "⭐ マイ都市に設定", isMyCity ? "active-mode" : "", () => {
+              if (isMyCity) {
+                myCityMemberId = null;
+                try { localStorage.removeItem(MY_CITY_STORAGE_KEY); } catch (_) {}
+                RBNSuite.showToast("マイ都市の登録を解除しました", "info");
+              } else {
+                myCityMemberId = selectedEnt.id;
+                try { localStorage.setItem(MY_CITY_STORAGE_KEY, String(selectedEnt.id)); } catch (_) {}
+                RBNSuite.showToast(`⭐ 「${selectedEnt.name}」をマイ都市に登録しました`, "ok");
+              }
+              updateMapSelectionCard();
+              render();
+            })
+          );
+        }
+
         if (isEditable) {
-          const mkBtn = (label, cls, handler) => {
-            const b = document.createElement("button");
-            b.type = "button";
-            if (cls) b.className = cls;
-            b.textContent = label;
-            b.addEventListener("click", handler);
-            return b;
-          };
           mapSelActions.append(
             mkBtn(isMoveMode ? "移動キャンセル" : "📍 移動先選択", isMoveMode ? "active-mode" : "primary", () => moveModeBtn.click()),
             mkBtn("✏️ 名前変更", "", () => renameBtn.click()),
@@ -4912,6 +5044,48 @@
       });
     }
 
+    const jumpMyCityBtn = document.getElementById("jumpMyCityBtn");
+    if (jumpMyCityBtn) {
+      jumpMyCityBtn.addEventListener("click", () => {
+        if (myCityMemberId == null) {
+          RBNSuite.showToast("⭐ マップや名簿から自分の都市を選び「マイ都市に設定」を押してください", "info", 3200);
+          return;
+        }
+        const m = members.find((item) => item.id === myCityMemberId);
+        if (!m || m.x === null || m.y === null) {
+          RBNSuite.showToast("⚠️ 登録中のマイ都市が未配置です（名簿から再確認してください）", "warn", 3000);
+          return;
+        }
+        selectedTarget = { kind: "member", id: m.id };
+        selectedEmptyGridBase = null;
+        isMoveMode = false;
+        syncToolbar();
+        updateRowSelectionClasses();
+        focusEntityOnMap({ ...m, kind: "member" }, { switchToMapOnMobile: true, minZoom: 1.25 });
+        RBNSuite.showToast(`⭐ マイ都市「${m.name}」へ移動しました`, "ok", 1800);
+      });
+    }
+
+    const mapBearRingsBtn = document.getElementById("mapBearRingsBtn");
+    if (mapBearRingsBtn) {
+      mapBearRingsBtn.addEventListener("click", () => {
+        showBearRings = !showBearRings;
+        mapBearRingsBtn.classList.toggle("active", showBearRings);
+        render();
+        RBNSuite.showToast(showBearRings ? "🎯 熊罠からの距離リング（赤:1圏 / 黄:2圏 / 青:3圏）を表示" : "熊罠距離リングを非表示にしました", "info", 2200);
+      });
+    }
+
+    const mapTerritoryBtn = document.getElementById("mapTerritoryBtn");
+    if (mapTerritoryBtn) {
+      mapTerritoryBtn.addEventListener("click", () => {
+        showTerritoryOverlay = !showTerritoryOverlay;
+        mapTerritoryBtn.classList.toggle("active", showTerritoryOverlay);
+        render();
+        RBNSuite.showToast(showTerritoryOverlay ? "🚩 本部・旗の領地範囲を表示しました" : "領地範囲の常時表示をOFFにしました（選択時のみ表示）", "info", 2200);
+      });
+    }
+
     window.addEventListener("resize", resizeCanvas);
 
     if (!loadFromStorage()) {
@@ -4954,7 +5128,7 @@
     const closeOcrStep2Btn = document.getElementById("closeOcrStep2Btn");
     const applyOcrDiffBtn = document.getElementById("applyOcrDiffBtn");
 
-    const OCR_DEFAULT_MODELS = ["gemini-flash-preview", "gemini-2.5-flash", "gemini-flash-lite-latest"];
+    const OCR_DEFAULT_MODELS = ["gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-flash-latest"];
     const AVATAR_SIZE_PX = 48;
 
     let pendingSingleAvatarMemberId = null;
@@ -5108,18 +5282,9 @@
 
     function populateOcrModelSelect() {
       if (!ocrModelSelect) return;
-      let storedList = [];
-      let selectedModel = "";
-      try {
-        selectedModel = String(localStorage.getItem("ks_gemini_model") || "").trim();
-        const rawList = localStorage.getItem("ks_available_models");
-        if (rawList) {
-          const parsed = JSON.parse(rawList);
-          if (Array.isArray(parsed)) storedList = parsed.filter((m) => typeof m === "string" && m.trim());
-        }
-      } catch (_) {}
-
-      const merged = [...new Set([selectedModel, ...storedList, ...OCR_DEFAULT_MODELS].filter(Boolean))];
+      const merged = RBNSuite.getPrioritizedGeminiModels
+        ? RBNSuite.getPrioritizedGeminiModels()
+        : [...OCR_DEFAULT_MODELS];
       ocrModelSelect.innerHTML = "";
       merged.forEach((m) => {
         const opt = document.createElement("option");
@@ -5127,7 +5292,7 @@
         opt.textContent = m;
         ocrModelSelect.appendChild(opt);
       });
-      ocrModelSelect.value = selectedModel || OCR_DEFAULT_MODELS[0];
+      ocrModelSelect.value = merged[0] || OCR_DEFAULT_MODELS[0];
     }
 
     function updateOcrApiStatusUI() {
@@ -5211,7 +5376,9 @@
 
     function buildOcrModelFallbackChain() {
       const primary = (ocrModelSelect && ocrModelSelect.value ? ocrModelSelect.value.trim() : "") || OCR_DEFAULT_MODELS[0];
-      return [...new Set([primary, ...OCR_DEFAULT_MODELS])];
+      return RBNSuite.getPrioritizedGeminiModels
+        ? RBNSuite.getPrioritizedGeminiModels(primary)
+        : [...new Set([primary, ...OCR_DEFAULT_MODELS])];
     }
 
     function parsePowerNumber(val) {
@@ -5276,72 +5443,92 @@
       const modelsToTry = buildOcrModelFallbackChain();
       let lastError = null;
 
-      for (let i = 0; i < modelsToTry.length; i++) {
-        const modelName = modelsToTry[i];
-        const maxRetries = 2;
-        for (let attempt = 1; attempt <= maxRetries; attempt++) {
-          if (onStatus) {
-            onStatus(attempt > 1 ? `${modelName} で再試行中 (${attempt}/${maxRetries})...` : `${modelName} で解析中...`);
-          }
-          try {
-            const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelName)}:generateContent?key=${encodeURIComponent(apiKey)}`;
-            const res = await fetch(url, {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                contents: [
-                  {
-                    parts: [
-                      { text: prompt },
-                      { inline_data: { mime_type: inlineImg.mimeType, data: inlineImg.data } }
-                    ]
+      const tryModels = async (modelList) => {
+        for (let i = 0; i < modelList.length; i++) {
+          const modelName = modelList[i];
+          const maxRetries = 2;
+          for (let attempt = 1; attempt <= maxRetries; attempt++) {
+            if (onStatus) {
+              onStatus(attempt > 1 ? `${modelName} で再試行中 (${attempt}/${maxRetries})...` : `${modelName} で解析中...`);
+            }
+            try {
+              const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelName)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+              const res = await fetch(url, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  contents: [
+                    {
+                      parts: [
+                        { text: prompt },
+                        { inline_data: { mime_type: inlineImg.mimeType, data: inlineImg.data } }
+                      ]
+                    }
+                  ],
+                  generationConfig: {
+                    temperature: 0.1,
+                    responseMimeType: "application/json"
                   }
-                ],
-                generationConfig: {
-                  temperature: 0.1,
-                  responseMimeType: "application/json"
-                }
-              })
-            });
+                })
+              });
 
-            let data = null;
-            try { data = await res.json(); } catch (_) {}
+              let data = null;
+              try { data = await res.json(); } catch (_) {}
 
-            if (!res.ok) {
-              const errMsg = data?.error?.message || `HTTP ${res.status}`;
-              const isOverloaded =
-                res.status === 429 ||
-                res.status === 503 ||
-                /high demand|overloaded|unavailable|resource exhausted/i.test(errMsg);
-              if (isOverloaded) {
-                lastError = new Error(`[${modelName}] ${errMsg}`);
-                if (attempt < maxRetries) {
-                  await new Promise((r) => setTimeout(r, 1400 * attempt));
-                  continue;
+              if (!res.ok) {
+                const errMsg = data?.error?.message || `HTTP ${res.status}`;
+                const shouldRetryNext =
+                  res.status === 404 ||
+                  res.status === 429 ||
+                  res.status === 503 ||
+                  /high demand|overloaded|unavailable|resource exhausted|not found|no longer available/i.test(errMsg);
+                if (shouldRetryNext) {
+                  lastError = new Error(`[${modelName}] ${errMsg}`);
+                  if (res.status !== 404 && !/not found|no longer available/i.test(errMsg) && attempt < maxRetries) {
+                    await new Promise((r) => setTimeout(r, 1400 * attempt));
+                    continue;
+                  }
+                  break;
                 }
-                break; // 次のフォールバックモデルへ
+                throw new Error(`[${modelName}] ${errMsg}`);
               }
-              throw new Error(`[${modelName}] ${errMsg}`);
-            }
 
-            const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || "";
-            if (!rawText) throw new Error(`[${modelName}] 応答テキストが空でした`);
-            const parsed = extractJsonFromModelText(rawText);
-            const rows = Array.isArray(parsed) ? parsed : Array.isArray(parsed?.rows) ? parsed.rows : [];
-            return { rows, modelUsed: modelName };
-          } catch (err) {
-            lastError = err;
-            if (attempt < maxRetries && /Failed to fetch|NetworkError/i.test(err.message || "")) {
-              await new Promise((r) => setTimeout(r, 1200));
-              continue;
+              const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || "";
+              if (!rawText) throw new Error(`[${modelName}] 応答テキストが空でした`);
+              const parsed = extractJsonFromModelText(rawText);
+              const rows = Array.isArray(parsed) ? parsed : Array.isArray(parsed?.rows) ? parsed.rows : [];
+              return { rows, modelUsed: modelName };
+            } catch (err) {
+              lastError = err;
+              if (attempt < maxRetries && /Failed to fetch|NetworkError/i.test(err.message || "")) {
+                await new Promise((r) => setTimeout(r, 1200));
+                continue;
+              }
+              if (i < modelList.length - 1 && /404|429|503|high demand|overloaded|unavailable|not found|no longer available/i.test(err.message || "")) {
+                break;
+              }
+              throw err;
             }
-            if (i < modelsToTry.length - 1 && /429|503|high demand|overloaded|unavailable|not found/i.test(err.message || "")) {
-              break;
-            }
-            throw err;
           }
         }
+        return null;
+      };
+
+      let found = await tryModels(modelsToTry);
+      if (found) return found;
+
+      if (RBNSuite.discoverAvailableGeminiModels) {
+        try {
+          if (onStatus) onStatus("利用可能なGeminiモデルを自動検索して再試行中...");
+          const discovered = await RBNSuite.discoverAvailableGeminiModels(apiKey);
+          const fresh = discovered.filter((m) => !modelsToTry.includes(m)).slice(0, 3);
+          if (fresh.length > 0) {
+            found = await tryModels(fresh);
+            if (found) return found;
+          }
+        } catch (_) {}
       }
+
       throw lastError || new Error("AI解析に失敗しました");
     }
 

@@ -714,7 +714,54 @@
       cursor: pointer;
     }
 
+    .cycle-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 8px;
+    }
+    .cycle-card {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 9px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .cycle-card.is-now {
+      border-color: rgba(245, 158, 11, 0.85);
+      background: rgba(245, 158, 11, 0.12);
+      box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.25);
+    }
+    .cycle-week-tag {
+      font-size: 0.7rem;
+      font-weight: 800;
+      color: var(--blue);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 4px;
+    }
+    .cycle-title {
+      font-size: 0.82rem;
+      font-weight: 800;
+      color: #f8fafc;
+      line-height: 1.3;
+    }
+    .cycle-dates {
+      font-size: 0.72rem;
+      color: var(--muted);
+    }
+    .cycle-advice {
+      font-size: 0.72rem;
+      color: #fde68a;
+      line-height: 1.35;
+    }
+
     @media (max-width: 780px) {
+      .cycle-grid {
+        grid-template-columns: 1fr 1fr;
+      }
       .server-bar {
         grid-template-columns: 1fr 1fr;
       }
@@ -813,6 +860,21 @@
       </div>
       <div style="font-size:0.78rem; color:#e2e8f0; font-weight:700;">🔥 これから直近で解禁される重要スケジュール</div>
       <div id="nextCardsGrid" class="next-grid"></div>
+    </section>
+
+    <!-- 28日周期イベントカレンダー（KvK・王城決戦・温存/放出サイクル） -->
+    <section class="card" aria-label="28日周期イベントカレンダー">
+      <div class="card-head">
+        <div class="card-title">📆 28日周期イベントカレンダー（温存・放出サイクル）</div>
+        <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; font-size:0.74rem; color:var(--muted);">
+          <label style="display:inline-flex; align-items:center; gap:5px;">
+            基準KvK準備開始（月曜）:
+            <input type="date" id="kvkCycleBaseInput" style="padding:3px 7px; font-size:0.75rem;" />
+          </label>
+          <span id="kvkNextSummary" style="color:#6ee7b7; font-weight:700;"></span>
+        </div>
+      </div>
+      <div id="cycleCalendarGrid" class="cycle-grid"></div>
     </section>
 
     <!-- タイムライン本体 -->
@@ -1009,6 +1071,7 @@
       const LOCAL_STORE_KEY = "rbn_kingdom_timeline_store_v1";
       const LAST_SERVER_KEY = "rbn_kingdom_timeline_last_server_v1";
       const TIMELINE_MODEL_KEY = "rbn_timeline_gemini_model_v1";
+      const KVK_CYCLE_BASE_KEY = "rbn_timeline_kvk_cycle_base_v1";
       const BASELINE_SCHEMA_VERSION = 20261226;
       const DB_ROOT = (window.RBNSuite && RBNSuite.DB_PATHS && RBNSuite.DB_PATHS.kingdomTimeline) || "kingdom_timelines";
 
@@ -1080,6 +1143,9 @@
       const heroSourceTag = document.getElementById("heroSourceTag");
       const nextCardsGrid = document.getElementById("nextCardsGrid");
       const timelineList = document.getElementById("timelineList");
+      const kvkCycleBaseInput = document.getElementById("kvkCycleBaseInput");
+      const kvkNextSummary = document.getElementById("kvkNextSummary");
+      const cycleCalendarGrid = document.getElementById("cycleCalendarGrid");
 
       const catFilterGroup = document.getElementById("catFilterGroup");
       const scopeFilterGroup = document.getElementById("scopeFilterGroup");
@@ -1262,8 +1328,87 @@
         return Number(item.day) || 0;
       }
 
+      function getKvkCycleBaseDate() {
+        try {
+          const saved = localStorage.getItem(KVK_CYCLE_BASE_KEY);
+          if (saved && parseYmdToUtcMs(saved) !== null) return saved;
+        } catch (_) {}
+        return "2026-12-21"; // 既定基準（月曜・必要に応じて1タップ調整可）
+      }
+
+      function renderCycleCalendar() {
+        if (!cycleCalendarGrid) return;
+        const today = getTodayYmd();
+        const baseYmd = getKvkCycleBaseDate();
+        if (kvkCycleBaseInput && kvkCycleBaseInput.value !== baseYmd) {
+          kvkCycleBaseInput.value = baseYmd;
+        }
+        const rawDiff = diffDaysYmd(baseYmd, today);
+        const mod28 = ((rawDiff % 28) + 28) % 28;
+        const cycleStartYmd = addDaysToYmd(today, -mod28);
+        const nextKvkDays = mod28 === 0 ? 0 : (28 - mod28);
+        const nextCastleDays = ((19 - mod28) + 28) % 28;
+
+        if (kvkNextSummary) {
+          kvkNextSummary.textContent =
+            (mod28 < 6 ? "🔥 今週は最強王国(KvK)週！" : `次回KvK準備まで あと${nextKvkDays}日`) +
+            ` ／ 自サバ王城戦まで あと${nextCastleDays}日`;
+        }
+
+        const weekDefs = [
+          {
+            offset: 0,
+            tag: "Week 1（KvK週）",
+            title: "⚔️ 最強王国（KvK）準備＆王城戦",
+            advice: "🔥 全力放出期：黄金・加速・宝石・英雄欠片・ペット素材を対象日に投入！"
+          },
+          {
+            offset: 7,
+            tag: "Week 2（回復週）",
+            title: "🛡️ 戦後回復 ＆ 聖域・要塞戦",
+            advice: "📦 備蓄スタート：デイリー回収中心で資源と治療加速を回復。"
+          },
+          {
+            offset: 14,
+            tag: "Week 3（王城週）",
+            title: "👑 自サバ王城決戦 ＆ ルーレット",
+            advice: "⚖️ 必要分のみ消費：ラッキールーレット用ダイヤ以外は温存。"
+          },
+          {
+            offset: 21,
+            tag: "Week 4（前哨週）",
+            title: "🤝 同盟対決 ＆ 次回KvK準備前週",
+            advice: "🧊 徹底温存期：翌週の最強王国に向けて黄金・加速をフル温存！"
+          }
+        ];
+
+        cycleCalendarGrid.innerHTML = "";
+        weekDefs.forEach((w, idx) => {
+          const startYmd = addDaysToYmd(cycleStartYmd, w.offset);
+          const endYmd = addDaysToYmd(cycleStartYmd, w.offset + 6);
+          const isNow = mod28 >= w.offset && mod28 < w.offset + 7;
+          const card = document.createElement("div");
+          card.className = "cycle-card" + (isNow ? " is-now" : "");
+          const fmtShort = (ymd) => {
+            const p = ymd.split("-");
+            return `${Number(p[1])}/${Number(p[2])}`;
+          };
+          card.innerHTML = `
+            <div class="cycle-week-tag">
+              <span>${w.tag}</span>
+              <span>${isNow ? "📍 今週" : (idx === 0 ? `あと${nextKvkDays}日` : "")}</span>
+            </div>
+            <div class="cycle-title">${w.title}</div>
+            <div class="cycle-dates">${fmtShort(startYmd)}(月) 〜 ${fmtShort(endYmd)}(日)</div>
+            <div class="cycle-advice">${w.advice}</div>
+          `;
+          cycleCalendarGrid.appendChild(card);
+        });
+      }
+
       function renderTimeline() {
         if (!currentData) return;
+        renderCycleCalendar();
         const today = getTodayYmd();
         const opened = currentData.openedDate || "2026-05-01";
         const currentDay = Math.max(0, diffDaysYmd(opened, today));
@@ -2708,6 +2853,15 @@
         editMilestoneModal.classList.remove("open");
         settingsModal.classList.remove("open");
       });
+
+      if (kvkCycleBaseInput) {
+        kvkCycleBaseInput.addEventListener("change", () => {
+          if (parseYmdToUtcMs(kvkCycleBaseInput.value) === null) return;
+          try { localStorage.setItem(KVK_CYCLE_BASE_KEY, kvkCycleBaseInput.value); } catch (_) {}
+          renderCycleCalendar();
+          RBNSuite.showToast("📆 28日周期の基準日を更新しました", "ok", 1800);
+        });
+      }
 
       reloadPageBtn.addEventListener("click", () => {
         RBNSuite.showToast("🔄 最新状態へ再読み込み中...", "info", 1400);

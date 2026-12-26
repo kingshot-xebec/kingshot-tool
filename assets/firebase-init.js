@@ -936,6 +936,106 @@
     });
   }
 
+  function isUsableTextGeminiModel(name) {
+    const s = String(name || "").trim();
+    if (!s || !/^gemini-/i.test(s)) return false;
+    if (/tts|audio|imagen|-image|veo|embedding|live|aqa|robotics|computer-use|exp-image/i.test(s)) return false;
+    if (s === "gemini-flash-preview" || s === "gemini-2.5-flash" || s === "gemini-2.5-flash-lite") return false;
+    return true;
+  }
+
+  function getPrioritizedGeminiModels(preferredModel) {
+    let storedList = [];
+    let noticeModel = "";
+    try {
+      noticeModel = String(global.localStorage.getItem("ks_gemini_model") || "").trim();
+      const raw = global.localStorage.getItem("ks_available_models");
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) storedList = parsed;
+      }
+    } catch (_) {}
+    const ordered = [
+      preferredModel,
+      "gemini-3.8-flash",
+      "gemini-3.5-flash-lite",
+      noticeModel,
+      ...storedList.slice(0, 6),
+      "gemini-flash-latest"
+    ].filter(isUsableTextGeminiModel);
+    return Array.from(new Set(ordered));
+  }
+
+  async function discoverAvailableGeminiModels(apiKey) {
+    const key = String(apiKey || "").trim();
+    if (!key) return [];
+    const url = `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(key)}`;
+    const res = await fetch(url);
+    if (!res.ok) {
+      let errMsg = `HTTP ${res.status}`;
+      try { const d = await res.json(); if (d?.error?.message) errMsg = d.error.message; } catch (_) {}
+      throw new Error(errMsg);
+    }
+    const data = await res.json();
+    const models = (data.models || [])
+      .filter((m) => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes("generateContent"))
+      .map((m) => String(m.name || "").replace(/^models\//, ""))
+      .filter(isUsableTextGeminiModel);
+
+    const rankModel = (name) => {
+      if (/^gemini-3\.\d+-flash$/i.test(name)) return 1;
+      if (/^gemini-3.*flash/i.test(name) && !/lite/i.test(name)) return 2;
+      if (name === "gemini-flash-latest") return 3;
+      if (/^gemini-3.*flash.*lite/i.test(name)) return 4;
+      if (/^gemini-3.*pro/i.test(name)) return 5;
+      if (/flash/i.test(name)) return 7;
+      return 10;
+    };
+    const sorted = Array.from(new Set(models)).sort((a, b) => rankModel(a) - rankModel(b) || a.localeCompare(b));
+    if (sorted.length > 0) {
+      safeStorageSet("ks_available_models", JSON.stringify(sorted));
+    }
+    return sorted;
+  }
+
+  let updateBannerShown = false;
+
+  function showPwaUpdateBanner(waitingWorker) {
+    if (updateBannerShown || !global.document || !global.document.body) return;
+    updateBannerShown = true;
+    let bar = global.document.getElementById("rbnPwaUpdateBanner");
+    if (!bar) {
+      bar = global.document.createElement("div");
+      bar.id = "rbnPwaUpdateBanner";
+      bar.className = "rbn-update-banner";
+      bar.setAttribute("role", "status");
+      bar.innerHTML =
+        '<span>🆕 ツールが最新版に更新されました</span>' +
+        '<button type="button" class="rbn-update-banner-btn" id="rbnPwaUpdateNowBtn">🔄 今すぐ更新</button>' +
+        '<button type="button" class="rbn-update-banner-close" id="rbnPwaUpdateCloseBtn" aria-label="閉じる">×</button>';
+      global.document.body.appendChild(bar);
+    }
+    const btn = bar.querySelector("#rbnPwaUpdateNowBtn");
+    const closeBtn = bar.querySelector("#rbnPwaUpdateCloseBtn");
+    if (btn) {
+      btn.onclick = function () {
+        if (waitingWorker && typeof waitingWorker.postMessage === "function") {
+          try { waitingWorker.postMessage({ type: "SKIP_WAITING" }); } catch (_) {}
+        }
+        showToast("🔄 最新版へ切り替え中...", "info", 1400);
+        setTimeout(function () { global.location.reload(); }, 150);
+      };
+    }
+    if (closeBtn) {
+      closeBtn.onclick = function () {
+        bar.classList.remove("show");
+      };
+    }
+    global.requestAnimationFrame(function () {
+      bar.classList.add("show");
+    });
+  }
+
   function registerPwaServiceWorker() {
     if (!global.navigator || !("serviceWorker" in global.navigator)) return;
     const proto = global.location && global.location.protocol;
@@ -957,11 +1057,32 @@
       }
     } catch (_) {}
 
+    const hadControllerAtBoot = Boolean(global.navigator.serviceWorker.controller);
+
+    global.navigator.serviceWorker.addEventListener("controllerchange", function () {
+      if (hadControllerAtBoot) {
+        showPwaUpdateBanner(null);
+      }
+    });
+
     global.addEventListener("load", function () {
       global.navigator.serviceWorker
         .register(swUrl, { updateViaCache: "none" })
         .then(function (reg) {
-          if (reg && typeof reg.update === "function") {
+          if (!reg) return;
+          if (reg.waiting && hadControllerAtBoot) {
+            showPwaUpdateBanner(reg.waiting);
+          }
+          reg.addEventListener("updatefound", function () {
+            const nw = reg.installing;
+            if (!nw) return;
+            nw.addEventListener("statechange", function () {
+              if (nw.state === "installed" && global.navigator.serviceWorker.controller) {
+                showPwaUpdateBanner(nw);
+              }
+            });
+          });
+          if (typeof reg.update === "function") {
             reg.update().catch(function () {});
             global.document.addEventListener("visibilitychange", function () {
               if (global.document.visibilityState === "visible") {
@@ -999,6 +1120,10 @@
     watchSharedSettings,
     watchConnectivity,
     enableModalEscapeClose,
+    isUsableTextGeminiModel,
+    getPrioritizedGeminiModels,
+    discoverAvailableGeminiModels,
+    showPwaUpdateBanner,
     PLAYFUL_PREFS_KEY,
     PLAYFUL_FEATURE_DEFS,
     loadPlayfulPrefs,

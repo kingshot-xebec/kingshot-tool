@@ -1122,6 +1122,57 @@
       gap: 0;
     }
 
+    .timeline-link-box {
+      margin-bottom: 10px;
+      padding: 9px 11px;
+      border-radius: 8px;
+      background: rgba(168, 85, 247, 0.1);
+      border: 1px solid rgba(168, 85, 247, 0.42);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-size: 0.78rem;
+    }
+    .timeline-link-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      flex-wrap: wrap;
+      font-weight: 700;
+      color: #e9d5ff;
+    }
+    .timeline-link-items {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .timeline-link-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: rgba(15, 23, 42, 0.72);
+      border: 1px solid var(--border-color);
+      border-radius: 6px;
+      padding: 5px 8px;
+      color: #e2e8f0;
+    }
+    .timeline-link-meta {
+      min-width: 0;
+      line-height: 1.35;
+    }
+    .timeline-link-cd {
+      display: inline-block;
+      font-size: 0.7rem;
+      font-weight: 800;
+      padding: 1px 6px;
+      border-radius: 999px;
+      background: rgba(245, 158, 11, 0.2);
+      color: #fde68a;
+      margin-right: 5px;
+    }
+
     .ratio-table {
       width: 100%;
       border-collapse: collapse;
@@ -1337,6 +1388,19 @@
           <span style="font-size: 0.78rem; color: var(--blue);" id="history-count-label">学習履歴: 0件</span>
         </div>
 
+        <div id="timeline-link-box" class="timeline-link-box">
+          <div class="timeline-link-head">
+            <span>📅 近日解禁予定（進行タイムライン連携）</span>
+            <div style="display:flex; gap:5px; align-items:center;">
+              <button type="button" class="mini-btn" id="insert-all-timeline-btn" style="padding:3px 8px; font-size:0.72rem;">＋ 直近予定をまとめて追記</button>
+              <a href="../timeline/" class="mini-btn" style="padding:3px 8px; font-size:0.72rem; text-decoration:none;">開く ↗</a>
+            </div>
+          </div>
+          <div id="timeline-link-items" class="timeline-link-items">
+            <div style="color:var(--text-muted); font-size:0.75rem;">タイムライン予定を確認中...</div>
+          </div>
+        </div>
+
         <textarea id="result-text" rows="14" placeholder="上の「手動ビルダー」でイベントを選ぶか、「スクショAI解析」で通知文を作成してください..."></textarea>
 
         <div class="counter-bar">
@@ -1471,8 +1535,9 @@
           <label for="model-select">使用AIモデル（APIキーで利用可能なモデル一覧を自動取得可能）</label>
           <div style="display: flex; gap: 6px; margin-bottom: 6px; flex-wrap: wrap;">
             <select id="model-select" style="flex: 1; min-width: 180px;">
-              <option value="gemini-flash-preview">gemini-flash-preview（推奨・動作確認済み）</option>
-              <option value="gemini-flash-lite-latest">gemini-flash-lite-latest（高速・軽量）</option>
+              <option value="gemini-3.8-flash">gemini-3.8-flash（推奨）</option>
+              <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite（高速・軽量）</option>
+              <option value="gemini-flash-latest">gemini-flash-latest</option>
             </select>
             <button type="button" class="mini-btn" id="fetch-models-btn" style="white-space: nowrap; padding: 0 12px;">🔍 利用可能モデルを自動取得</button>
           </div>
@@ -1533,8 +1598,8 @@
   const DEFAULT_CITY_MAP_URL = RBNSuite.SUBPAGE_DEFAULT_LINKS.cityMapUrl;
   const DEFAULT_BEAR_SIM_URL = RBNSuite.SUBPAGE_DEFAULT_LINKS.bearNavUrl;
   const DEFAULT_NOTICE_GEN_URL = RBNSuite.SUBPAGE_DEFAULT_LINKS.noticeGenUrl;
-  const DEFAULT_MODEL = 'gemini-flash-preview';
-  const FALLBACK_DEFAULT_MODELS = ['gemini-flash-preview', 'gemini-flash-lite-latest'];
+  const DEFAULT_MODEL = 'gemini-3.8-flash';
+  const FALLBACK_DEFAULT_MODELS = ['gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-flash-latest'];
   const DEFAULT_EVENT_DICT = `同盟争覇戦：左寄せ、比率613
 調合ショップ：アイテム交換忘れずにー
 全軍出撃：(領地外採集注意⚠
@@ -3473,6 +3538,168 @@ ${learnedExamples}`;
       setTimeout(() => window.location.reload(), 120);
     });
   }
+
+  // ==================== サーバー進行タイムライン連携（近日解禁予定の自動表示＆通知文差し込み） ====================
+  (function initTimelineNoticeLink() {
+    const listEl = document.getElementById('timeline-link-items');
+    const insertAllBtn = document.getElementById('insert-all-timeline-btn');
+    if (!listEl) return;
+
+    let cachedUpcoming = [];
+
+    function parseYmdUtc(ymd) {
+      const m = String(ymd || '').trim().match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+      if (!m) return null;
+      return Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+    }
+
+    function addDaysYmd(ymd, delta) {
+      const ms = parseYmdUtc(ymd);
+      if (ms === null) return '';
+      const d = new Date(ms + Math.round(delta) * 86400000);
+      return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`;
+    }
+
+    function diffDays(fromYmd, toYmd) {
+      const a = parseYmdUtc(fromYmd);
+      const b = parseYmdUtc(toYmd);
+      if (a === null || b === null) return 0;
+      return Math.round((b - a) / 86400000);
+    }
+
+    function formatShortJa(ymd) {
+      const ms = parseYmdUtc(ymd);
+      if (ms === null) return ymd;
+      const d = new Date(ms);
+      const dows = ['日', '月', '火', '水', '木', '金', '土'];
+      return `${d.getUTCMonth() + 1}/${d.getUTCDate()}(${dows[d.getUTCDay()]})`;
+    }
+
+    function appendNoticeLine(lines) {
+      if (!resultText || !lines.length) return;
+      const block = lines.join('\n');
+      const cur = resultText.value.trimEnd();
+      resultText.value = cur ? `${cur}\n\n${block}` : block;
+      updateCharCounter();
+      RBNSuite.showToast('📅 近日予定を通知文へ追記しました', 'ok', 2000);
+    }
+
+    function renderUpcomingFromTimelineObj(tlObj) {
+      const now = new Date();
+      const todayYmd = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+      const opened = (tlObj && parseYmdUtc(tlObj.openedDate) !== null) ? tlObj.openedDate : '2026-05-01';
+      const milestones = Array.isArray(tlObj?.milestones) ? tlObj.milestones : [];
+
+      cachedUpcoming = milestones
+        .map((m) => {
+          const dateYmd = (m.fixedDate && parseYmdUtc(m.fixedDate) !== null)
+            ? m.fixedDate
+            : addDaysYmd(opened, Number(m.day) || 0);
+          const daysLeft = diffDays(todayYmd, dateYmd);
+          return { ...m, dateYmd, daysLeft };
+        })
+        .filter((m) => m.daysLeft >= 0 && m.daysLeft <= 60)
+        .sort((a, b) => a.daysLeft - b.daysLeft)
+        .slice(0, 3);
+
+      listEl.innerHTML = '';
+      if (cachedUpcoming.length === 0) {
+        listEl.innerHTML = '<div style="color:var(--text-muted); font-size:0.75rem;">60日以内の登録予定はありません（「開く ↗」から進行予定を確認できます）</div>';
+        if (insertAllBtn) insertAllBtn.style.display = 'none';
+        return;
+      }
+
+      if (insertAllBtn) insertAllBtn.style.display = 'inline-block';
+      cachedUpcoming.forEach((it) => {
+        const row = document.createElement('div');
+        row.className = 'timeline-link-row';
+        const cdStr = it.daysLeft === 0 ? '本日解禁！' : `あと${it.daysLeft}日`;
+        const meta = document.createElement('div');
+        meta.className = 'timeline-link-meta';
+        meta.innerHTML = `<span class="timeline-link-cd">${cdStr}</span><strong>${formatShortJa(it.dateYmd)}</strong> `;
+        const titleSpan = document.createElement('span');
+        titleSpan.textContent = it.titleJa || '';
+        meta.appendChild(titleSpan);
+
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'mini-btn';
+        btn.style.cssText = 'padding:3px 8px; font-size:0.72rem; white-space:nowrap;';
+        btn.textContent = '＋追記';
+        btn.addEventListener('click', () => {
+          appendNoticeLine([`📅【近日解禁】${formatShortJa(it.dateYmd)}（${cdStr}）：${it.titleJa}`]);
+        });
+
+        row.append(meta, btn);
+        listEl.appendChild(row);
+      });
+    }
+
+    if (insertAllBtn) {
+      insertAllBtn.addEventListener('click', () => {
+        if (cachedUpcoming.length === 0) return;
+        const lines = ['📅【今後の主な解禁予定】'].concat(
+          cachedUpcoming.map((it) => {
+            const cdStr = it.daysLeft === 0 ? '本日' : `あと${it.daysLeft}日`;
+            return `・${formatShortJa(it.dateYmd)}（${cdStr}）${it.titleJa}`;
+          })
+        );
+        appendNoticeLine(lines);
+      });
+    }
+
+    let serverId = '2011';
+    let localTl = null;
+    try {
+      serverId = localStorage.getItem('rbn_kingdom_timeline_last_server_v1') || '2011';
+      const raw = localStorage.getItem('rbn_kingdom_timeline_store_v1');
+      if (raw) {
+        const all = JSON.parse(raw);
+        if (all && all[serverId]) localTl = all[serverId];
+      }
+    } catch (_) {}
+
+    if (localTl) {
+      renderUpcomingFromTimelineObj(localTl);
+    }
+
+    // Firebase からも最新のサーバー進行予定を軽量フェッチ（タイムライン未訪問端末でも動作）
+    const shared = RBNSuite.loadSharedSettings();
+    const rootUrl = RBNSuite.normalizeDatabaseUrl(shared?.firebase?.databaseUrl || RBNSuite.FIREBASE_CONFIG.databaseURL);
+    const tlPath = (RBNSuite.DB_PATHS && RBNSuite.DB_PATHS.kingdomTimeline) || 'kingdom_timelines';
+    if (rootUrl) {
+      fetch(`${rootUrl}/${tlPath}/${encodeURIComponent(serverId)}.json`)
+        .then((res) => (res.ok ? res.json() : null))
+        .then((remote) => {
+          if (remote && Array.isArray(remote.milestones) && remote.milestones.length > 0) {
+            const remTs = Number(remote.updatedAt) || 0;
+            const locTs = Number(localTl?.updatedAt) || 0;
+            if (!localTl || remTs >= locTs) {
+              renderUpcomingFromTimelineObj(remote);
+            }
+          } else if (!localTl) {
+            renderUpcomingFromTimelineObj({
+              openedDate: '2026-05-01',
+              milestones: [
+                { day: 276, titleJa: '第5世代英雄（S5）：龍飛・スルード・ビビアン ＆ 第7・8マスター' },
+                { day: 318, titleJa: '黄金 TG6〜TG8 ＆ 精錬黄金（超精錬）解禁' }
+              ]
+            });
+          }
+        })
+        .catch(() => {
+          if (!localTl) {
+            renderUpcomingFromTimelineObj({
+              openedDate: '2026-05-01',
+              milestones: [
+                { day: 276, titleJa: '第5世代英雄（S5）：龍飛・スルード・ビビアン ＆ 第7・8マスター' },
+                { day: 318, titleJa: '黄金 TG6〜TG8 ＆ 精錬黄金（超精錬）解禁' }
+              ]
+            });
+          }
+        });
+    }
+  })();
 
   init();
 
