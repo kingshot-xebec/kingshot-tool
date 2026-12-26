@@ -1836,8 +1836,12 @@
           <input id="ocrFileInput" type="file" accept="image/*" multiple style="display:none;" />
         </div>
 
-        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
           <span id="ocrFileCountLabel" style="font-size:12px; color:#cbd5e1;">選択中の画像：0枚</span>
+          <label style="display:inline-flex; align-items:center; gap:6px; font-size:11.5px; color:#bae6fd; cursor:pointer; user-select:none;">
+            <input id="ocrSplitHighResChk" type="checkbox" checked style="width:15px; height:15px; accent-color:#38bdf8; cursor:pointer;" />
+            <span>🔬 縦長を高精度2分割（4並列高速）</span>
+          </label>
           <button id="ocrClearFilesBtn" type="button" style="padding:3px 8px; font-size:11px;" disabled>画像をすべてクリア</button>
         </div>
         <div id="ocrFileList" class="ocr-file-grid"></div>
@@ -5452,21 +5456,22 @@
       return withRect;
     }
 
-    // 縦長スクショを自動で上下2分割し、ロスレスPNG高解像度でGeminiへ送信（半濁点「゜」や小書き文字「ゃ」を潰さない）
-    function buildHighResSlicesForGemini(img) {
+    // 縦長スクショを自動で上下2分割し、軽量高画質WebP(0.92)/JPEG(0.93)でGeminiへ送信（PNG比で転送量1/6以下・文字はくっきり）
+    function buildHighResSlicesForGemini(img, useSplit = true) {
       const w = img.naturalWidth || img.width;
       const h = img.naturalHeight || img.height;
       const aspect = h / Math.max(1, w);
 
-      const sliceDefs = aspect >= 1.55
+      const sliceDefs = useSplit && aspect >= 1.55
         ? [
             { label: "上半分", sy: 0, sh: Math.round(h * 0.56) },
             { label: "下半分", sy: Math.round(h * 0.44), sh: h - Math.round(h * 0.44) }
           ]
         : [{ label: "全体", sy: 0, sh: h }];
 
+      const maxDim = useSplit && sliceDefs.length > 1 ? 1600 : 2000;
+
       return sliceDefs.map((sl) => {
-        const maxDim = 2200;
         const scale = Math.min(1, maxDim / Math.max(w, sl.sh));
         const tw = Math.max(1, Math.round(w * scale));
         const th = Math.max(1, Math.round(sl.sh * scale));
@@ -5477,11 +5482,18 @@
         octx.imageSmoothingEnabled = true;
         octx.imageSmoothingQuality = "high";
         octx.drawImage(img, 0, sl.sy, w, sl.sh, 0, 0, tw, th);
-        // 文字の半濁点・小文字を劣化させないためPNGロスレス送信（極端に大きい時のみJPEG 0.96）
-        let dataUrl = off.toDataURL("image/png");
-        let mimeType = "image/png";
-        if (dataUrl.length > 4800000) {
-          dataUrl = off.toDataURL("image/jpeg", 0.96);
+        // 高画質WebP(0.92)優先、非対応ブラウザは高画質JPEG(0.93)で高速＆半濁点くっきり送信
+        let dataUrl = "";
+        let mimeType = "image/jpeg";
+        try {
+          const wp = off.toDataURL("image/webp", 0.92);
+          if (wp && wp.startsWith("data:image/webp")) {
+            dataUrl = wp;
+            mimeType = "image/webp";
+          }
+        } catch (_) {}
+        if (!dataUrl) {
+          dataUrl = off.toDataURL("image/jpeg", 0.93);
           mimeType = "image/jpeg";
         }
         return {
@@ -5676,6 +5688,8 @@
       }
     }
 
+    const ocrNoThinkingModels = new Set();
+
     async function callGeminiVisionForRosterImage(apiKey, inlineImg, onStatus, rosterHints = []) {
       const hintBlock = rosterHints.length > 0
         ? [
@@ -5719,27 +5733,39 @@
             }
             try {
               const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelName)}:generateContent?key=${encodeURIComponent(apiKey)}`;
-              const res = await fetch(url, {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                  contents: [
-                    {
-                      parts: [
-                        { text: prompt },
-                        { inline_data: { mime_type: inlineImg.mimeType, data: inlineImg.data } }
-                      ]
-                    }
-                  ],
-                  generationConfig: {
-                    temperature: 0.1,
-                    responseMimeType: "application/json"
-                  }
-                })
-              });
+              const sendReq = async (useNoThink) => {
+                const genCfg = {
+                  temperature: 0.1,
+                  responseMimeType: "application/json"
+                };
+                if (useNoThink && !ocrNoThinkingModels.has(modelName)) {
+                  genCfg.thinkingConfig = { thinkingBudget: 0 };
+                }
+                const res = await fetch(url, {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({
+                    contents: [
+                      {
+                        parts: [
+                          { text: prompt },
+                          { inline_data: { mime_type: inlineImg.mimeType, data: inlineImg.data } }
+                        ]
+                      }
+                    ],
+                    generationConfig: genCfg
+                  })
+                });
+                let data = null;
+                try { data = await res.json(); } catch (_) {}
+                return { res, data };
+              };
 
-              let data = null;
-              try { data = await res.json(); } catch (_) {}
+              let { res, data } = await sendReq(true);
+              if (!res.ok && res.status === 400 && /thinking|budget|unknown name/i.test(data?.error?.message || "")) {
+                ocrNoThinkingModels.add(modelName);
+                ({ res, data } = await sendReq(false));
+              }
 
               if (!res.ok) {
                 const errMsg = data?.error?.message || `HTTP ${res.status}`;
@@ -6361,86 +6387,120 @@
         const existingNamed = getExistingNamedMembers();
         const rosterHints = existingNamed.map((m) => m.name);
         const existingExactSet = new Set(existingNamed.map((m) => normalizeMemberNameKey(m.name)));
+        const splitChk = document.getElementById("ocrSplitHighResChk");
+        const useSplit = splitChk ? !!splitChk.checked : true;
+
+        // 1) 全画像を読み込み、全スライスジョブを一括生成
+        ocrProgressBox.textContent = `全 ${ocrUploadedFiles.length} 枚の画像を準備中...`;
+        const allJobs = [];
+        const rawEntriesByImgIdx = [];
 
         for (let i = 0; i < ocrUploadedFiles.length; i++) {
           const item = ocrUploadedFiles[i];
-          ocrProgressBox.textContent = `画像 ${i + 1} / ${ocrUploadedFiles.length}（${item.name}）を高解像度準備中...`;
-
           const imgEl = await loadImageElementFromBlob(item.file);
           const imgIdx = ocrLoadedImages.length;
           ocrLoadedImages.push(imgEl);
+          rawEntriesByImgIdx.push([]);
 
-          const slices = buildHighResSlicesForGemini(imgEl);
-          const rawImageEntries = [];
-          let lastModelUsed = "";
+          const slices = buildHighResSlicesForGemini(imgEl, useSplit);
+          slices.forEach((sl, sIdx) => {
+            allJobs.push({
+              imgIdx,
+              fileName: item.name,
+              sliceIdx: sIdx,
+              sliceCount: slices.length,
+              sl
+            });
+          });
+        }
 
-          for (let sIdx = 0; sIdx < slices.length; sIdx++) {
-            const sl = slices[sIdx];
-            const sliceTag = slices.length > 1 ? ` [${sl.label} ${sIdx + 1}/${slices.length}]` : "";
+        // 2) 最大4並列ワーカーで一気に高速解析！
+        const CONCURRENCY = Math.min(4, Math.max(1, allJobs.length));
+        let nextJobCursor = 0;
+        let finishedCount = 0;
+        let lastModelUsed = "";
+
+        const updateParallelProgress = (detail = "") => {
+          ocrProgressBox.textContent = `⚡ ${CONCURRENCY}並列で高速解析中：${finishedCount} / ${allJobs.length} 完了${detail ? `（${detail}）` : ""}`;
+        };
+        updateParallelProgress("開始中...");
+
+        const runWorker = async () => {
+          while (true) {
+            const jobIdx = nextJobCursor++;
+            if (jobIdx >= allJobs.length) return;
+            const job = allJobs[jobIdx];
+            const tag = job.sliceCount > 1 ? `${job.fileName}[${job.sl.label}]` : job.fileName;
             const { rows, modelUsed } = await callGeminiVisionForRosterImage(
               apiKey,
-              sl.inlineImg,
-              (msg) => {
-                ocrProgressBox.textContent = `画像 ${i + 1}/${ocrUploadedFiles.length}${sliceTag}：${msg}`;
-              },
+              job.sl.inlineImg,
+              (msg) => updateParallelProgress(`${tag}: ${msg}`),
               rosterHints
             );
             lastModelUsed = modelUsed;
-
-            rows.forEach((rawRow) => {
-              const name = String(rawRow?.name ?? "").trim();
-              if (!name) return;
-              totalRawRows++;
-              const power = parsePowerNumber(rawRow?.power);
-              const box = Array.isArray(rawRow?.iconBox) && rawRow.iconBox.length === 4 ? rawRow.iconBox.map(Number) : null;
-              let pxRect = null;
-              if (box && box.every(Number.isFinite) && box[2] - box[0] >= 8 && box[3] - box[1] >= 8) {
-                const ymin = Math.max(0, Math.min(1000, box[0]));
-                const xmin = Math.max(0, Math.min(1000, box[1]));
-                const ymax = Math.max(0, Math.min(1000, box[2]));
-                const xmax = Math.max(0, Math.min(1000, box[3]));
-                pxRect = {
-                  x: (xmin / 1000) * sl.fullW,
-                  y: sl.sy + (ymin / 1000) * sl.sh,
-                  w: ((xmax - xmin) / 1000) * sl.fullW,
-                  h: ((ymax - ymin) / 1000) * sl.sh
-                };
-              }
-              // 上下分割の重複帯（境界付近）で同じ人が2回読まれた場合は、画面端に近くない方を残す
-              const marginTop = pxRect ? pxRect.y - sl.sy : 0;
-              const marginBot = pxRect ? (sl.sy + sl.sh) - (pxRect.y + pxRect.h) : 0;
-              const sliceCleanScore = pxRect ? Math.min(marginTop, marginBot) : -1;
-
-              const fKey = normalizeMemberNameFuzzy(name);
-              const dupIdx = rawImageEntries.findIndex((prev) => {
-                if (normalizeMemberNameKey(prev.name) === normalizeMemberNameKey(name)) return true;
-                if (fKey && normalizeMemberNameFuzzy(prev.name) === fKey && Math.abs((prev.power || 0) - power) <= Math.max(prev.power, power) * 0.05) {
-                  return true;
-                }
-                return false;
-              });
-              if (dupIdx >= 0) {
-                const prev = rawImageEntries[dupIdx];
-                if (power > prev.power) prev.power = power;
-                // 既存名簿と完全一致する名前表記を優先
-                if (!existingExactSet.has(normalizeMemberNameKey(prev.name)) && existingExactSet.has(normalizeMemberNameKey(name))) {
-                  prev.name = name;
-                }
-                if (pxRect && (!prev.pxRect || sliceCleanScore > prev.sliceCleanScore)) {
-                  prev.pxRect = pxRect;
-                  prev.sliceCleanScore = sliceCleanScore;
-                }
-              } else {
-                rawImageEntries.push({ name, power, pxRect, sliceCleanScore, icon: "", cleanIcon: false, cropMeta: null });
-              }
-            });
+            job.rows = rows;
+            finishedCount++;
+            updateParallelProgress(`${tag} 完了`);
           }
+        };
 
-          ocrProgressBox.textContent = `画像 ${i + 1}/${ocrUploadedFiles.length}：${rawImageEntries.length}名検出（${lastModelUsed}）→ アイコン自動整列＆枠スナップ中...`;
+        await Promise.all(Array.from({ length: CONCURRENCY }, () => runWorker()));
 
-          // 同一スクショ内のアイコン位置を一括整列＋元画像ピクセル枠スナップで精密切り抜き
-          const refined = refineAndCropIconsForImage(imgEl, imgIdx, rawImageEntries);
+        // 3) 結果を元の画像順・スライス順に統合し、アイコン整列＆枠スナップを実行
+        allJobs.forEach((job) => {
+          const bucket = rawEntriesByImgIdx[job.imgIdx];
+          const sl = job.sl;
+          (job.rows || []).forEach((rawRow) => {
+            const name = String(rawRow?.name ?? "").trim();
+            if (!name) return;
+            totalRawRows++;
+            const power = parsePowerNumber(rawRow?.power);
+            const box = Array.isArray(rawRow?.iconBox) && rawRow.iconBox.length === 4 ? rawRow.iconBox.map(Number) : null;
+            let pxRect = null;
+            if (box && box.every(Number.isFinite) && box[2] - box[0] >= 8 && box[3] - box[1] >= 8) {
+              const ymin = Math.max(0, Math.min(1000, box[0]));
+              const xmin = Math.max(0, Math.min(1000, box[1]));
+              const ymax = Math.max(0, Math.min(1000, box[2]));
+              const xmax = Math.max(0, Math.min(1000, box[3]));
+              pxRect = {
+                x: (xmin / 1000) * sl.fullW,
+                y: sl.sy + (ymin / 1000) * sl.sh,
+                w: ((xmax - xmin) / 1000) * sl.fullW,
+                h: ((ymax - ymin) / 1000) * sl.sh
+              };
+            }
+            const marginTop = pxRect ? pxRect.y - sl.sy : 0;
+            const marginBot = pxRect ? (sl.sy + sl.sh) - (pxRect.y + pxRect.h) : 0;
+            const sliceCleanScore = pxRect ? Math.min(marginTop, marginBot) : -1;
 
+            const fKey = normalizeMemberNameFuzzy(name);
+            const dupIdx = bucket.findIndex((prev) => {
+              if (normalizeMemberNameKey(prev.name) === normalizeMemberNameKey(name)) return true;
+              if (fKey && normalizeMemberNameFuzzy(prev.name) === fKey && Math.abs((prev.power || 0) - power) <= Math.max(prev.power, power) * 0.05) {
+                return true;
+              }
+              return false;
+            });
+            if (dupIdx >= 0) {
+              const prev = bucket[dupIdx];
+              if (power > prev.power) prev.power = power;
+              if (!existingExactSet.has(normalizeMemberNameKey(prev.name)) && existingExactSet.has(normalizeMemberNameKey(name))) {
+                prev.name = name;
+              }
+              if (pxRect && (!prev.pxRect || sliceCleanScore > prev.sliceCleanScore)) {
+                prev.pxRect = pxRect;
+                prev.sliceCleanScore = sliceCleanScore;
+              }
+            } else {
+              bucket.push({ name, power, pxRect, sliceCleanScore, icon: "", cleanIcon: false, cropMeta: null });
+            }
+          });
+        });
+
+        ocrProgressBox.textContent = `🖼️ アイコン自動整列＆枠スナップ中（${lastModelUsed}）...`;
+
+        for (let imgIdx = 0; imgIdx < ocrLoadedImages.length; imgIdx++) {
+          const refined = refineAndCropIconsForImage(ocrLoadedImages[imgIdx], imgIdx, rawEntriesByImgIdx[imgIdx]);
           refined.forEach((entry) => {
             const norm = normalizeMemberNameKey(entry.name);
             const fKey = normalizeMemberNameFuzzy(entry.name);
@@ -6448,7 +6508,6 @@
 
             let mergeKey = norm;
             if (!mergedByNorm.has(mergeKey) && fKey) {
-              // 別スクショ間で濁点・小文字だけ揺れた同一人物を総力一致で統合
               for (const [k, prev] of mergedByNorm.entries()) {
                 if (normalizeMemberNameFuzzy(prev.name) === fKey && Math.abs((prev.power || 0) - entry.power) <= Math.max(prev.power, entry.power, 1) * 0.05) {
                   mergeKey = k;
