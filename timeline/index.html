@@ -619,6 +619,101 @@
       gap: 10px;
     }
 
+    /* 取込モーダル内タブ＆スクショドロップゾーン */
+    .import-tabs {
+      display: flex;
+      gap: 6px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 8px;
+      flex-wrap: wrap;
+    }
+    .import-tab-btn {
+      font-size: 0.8rem;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: #1e293b;
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+    .import-tab-btn.active {
+      background: rgba(167, 139, 250, 0.22);
+      border-color: var(--purple);
+      color: #f3e8ff;
+    }
+    .import-pane {
+      display: none;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .import-pane.active {
+      display: flex;
+    }
+    .shot-dropzone {
+      border: 2px dashed rgba(167, 139, 250, 0.55);
+      border-radius: 10px;
+      padding: 16px 12px;
+      text-align: center;
+      background: rgba(15, 23, 42, 0.72);
+      cursor: pointer;
+      color: #e2e8f0;
+      font-size: 0.82rem;
+      line-height: 1.5;
+      transition: background 0.15s, border-color 0.15s;
+    }
+    .shot-dropzone:hover, .shot-dropzone.dragover {
+      background: rgba(124, 58, 237, 0.16);
+      border-color: #c4b5fd;
+    }
+    .shot-thumbs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .shot-thumb-item {
+      position: relative;
+      width: 96px;
+      height: 72px;
+      border-radius: 8px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      background: #020617;
+    }
+    .shot-thumb-item img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    .shot-thumb-del {
+      position: absolute;
+      top: 3px;
+      right: 3px;
+      width: 20px;
+      height: 20px;
+      padding: 0;
+      border-radius: 999px;
+      background: rgba(239, 68, 68, 0.9);
+      border: none;
+      color: #fff;
+      font-size: 0.7rem;
+      line-height: 1;
+    }
+    .import-opt-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.78rem;
+      color: #cbd5e1;
+      cursor: pointer;
+      user-select: none;
+    }
+    .import-opt-row input[type="checkbox"] {
+      width: 16px;
+      height: 16px;
+      accent-color: var(--purple);
+      cursor: pointer;
+    }
+
     @media (max-width: 780px) {
       .server-bar {
         grid-template-columns: 1fr 1fr;
@@ -695,11 +790,12 @@
       <div class="action-strip">
         <div class="action-group">
           <button type="button" id="fetchUrlBtn" class="btn-accent">🔄 kingshot.net から最新情報を取得＆日本語化</button>
-          <button type="button" id="openPasteModalBtn" class="btn-purple">📋 テキスト貼付でAI翻訳</button>
+          <button type="button" id="openPasteModalBtn" class="btn-purple">📋 テキスト貼付 / 📷 スクショ取込</button>
         </div>
         <div class="action-group">
           <a id="origSiteLink" class="ext-link-btn" href="https://kingshot.net/kingdom-timeline/2011" target="_blank" rel="noopener noreferrer">🌐 元サイト ↗</a>
           <a id="gtransSiteLink" class="ext-link-btn" href="https://kingshot-net.translate.goog/kingdom-timeline/2011?_x_tr_sl=en&_x_tr_tl=ja" target="_blank" rel="noopener noreferrer">🈺 Google翻訳版 ↗</a>
+          <a id="ageTrackerLink" class="ext-link-btn" href="https://kingshot.net/tools/kingdom-age-tracker" target="_blank" rel="noopener noreferrer">📊 Age Tracker ↗</a>
         </div>
       </div>
 
@@ -751,21 +847,59 @@
     </section>
   </div>
 
-  <!-- テキスト貼付 AI翻訳モーダル（フォールバック用） -->
+  <!-- テキスト貼付 ＆ スクショ読込モーダル -->
   <div id="pasteImportModal" class="modal-backdrop">
     <div class="modal-box">
       <div class="modal-head">
-        <h3>📋 元サイトのテキスト貼付からAI日本語化</h3>
+        <h3>📋 テキスト貼付 ／ 📷 スクショからタイムライン取込</h3>
         <button type="button" id="closePasteModalBtn">閉じる</button>
       </div>
-      <div style="font-size:0.78rem; color:#cbd5e1; line-height:1.5;">
-        ワンクリック取得が混雑・ブロックされた場合でも、<code>kingshot.net/kingdom-timeline/〇〇</code> の画面テキストをそのまま全選択コピー（Ctrl+A → Ctrl+C）して下に貼り付ければ、Gemini AI が日本語のタイムラインへ整理します。
+
+      <div class="import-tabs" role="tablist">
+        <button type="button" id="tabPasteTextBtn" class="import-tab-btn active" role="tab" aria-selected="true">📋 テキスト貼付（API不要でもOK）</button>
+        <button type="button" id="tabPasteShotBtn" class="import-tab-btn" role="tab" aria-selected="false">📷 スクショ画像からAI読込</button>
       </div>
-      <textarea id="pasteRawTextarea" rows="8" placeholder="kingshot.net のページ内容をここに貼り付け..."></textarea>
-      <div id="pasteErrMsg" style="font-size:0.78rem; color:#fca5a5;"></div>
-      <div class="modal-footer">
-        <button type="button" id="cancelPasteBtn">キャンセル</button>
-        <button type="button" id="runPasteParseBtn" class="btn-purple">🤖 AIで日本語タイムラインへ変換</button>
+
+      <!-- タブ1：テキスト貼付 -->
+      <div id="pasteTextPane" class="import-pane active">
+        <div style="font-size:0.78rem; color:#cbd5e1; line-height:1.55;">
+          <code>kingshot.net/kingdom-timeline/〇〇</code>（英語原文でもGoogle翻訳版でもOK）を全選択コピー（Ctrl+A → Ctrl+C）して下に貼り付けてください。<br />
+          英語月名（<code>February 1, 2027</code> 等）・日本語日付（<code>2027年2月1日</code> 等）・Day表記・新構成のカード形式すべてに対応しています。
+        </div>
+        <textarea id="pasteRawTextarea" rows="8" placeholder="kingshot.net のページ内容をここに貼り付け..."></textarea>
+        <label class="import-opt-row">
+          <input type="checkbox" id="mergeTextImportChk" />
+          <span>既存の予定を残してマージする（一部だけ貼り付ける場合はON／全体貼り付けはOFF推奨）</span>
+        </label>
+        <div id="pasteErrMsg" style="font-size:0.78rem; color:#fca5a5;"></div>
+        <div class="modal-footer">
+          <button type="button" id="cancelPasteBtn">キャンセル</button>
+          <button type="button" id="runLocalPasteBtn" class="btn-green">⚡ API不要ですぐ取り込む</button>
+          <button type="button" id="runPasteParseBtn" class="btn-purple">🤖 AIで高精度に日本語化</button>
+        </div>
+      </div>
+
+      <!-- タブ2：スクショ画像AI読込 -->
+      <div id="pasteShotPane" class="import-pane">
+        <div style="font-size:0.78rem; color:#cbd5e1; line-height:1.55;">
+          <code>kingshot.net</code> のタイムライン画面のスクリーンショット（複数枚まとめてOK）を選ぶか、このまま <strong>Ctrl+V</strong> で貼り付けてください。<br />
+          通常の画像認識（Vision）を使用するため、URL直接読込が無料枠制限のときでも安定して取り込めます。
+        </div>
+        <label id="shotDropzone" class="shot-dropzone">
+          📷 クリックしてスクショ画像を選択（複数枚可）<br />
+          <span style="font-size:0.72rem; color:var(--muted);">ドラッグ＆ドロップ または Ctrl+V 貼り付けにも対応</span>
+          <input type="file" id="shotFileInput" accept="image/*" multiple style="display:none;" />
+        </label>
+        <div id="shotThumbs" class="shot-thumbs"></div>
+        <label class="import-opt-row">
+          <input type="checkbox" id="mergeShotImportChk" checked />
+          <span>既存の予定を残して追加・日付更新する（一部のスクショだけ取り込む場合に便利）</span>
+        </label>
+        <div id="shotErrMsg" style="font-size:0.78rem; color:#fca5a5;"></div>
+        <div class="modal-footer">
+          <button type="button" id="cancelShotBtn">キャンセル</button>
+          <button type="button" id="runShotParseBtn" class="btn-purple">📷 スクショからAI日本語化</button>
+        </div>
       </div>
     </div>
   </div>
@@ -875,6 +1009,7 @@
       const LOCAL_STORE_KEY = "rbn_kingdom_timeline_store_v1";
       const LAST_SERVER_KEY = "rbn_kingdom_timeline_last_server_v1";
       const TIMELINE_MODEL_KEY = "rbn_timeline_gemini_model_v1";
+      const BASELINE_SCHEMA_VERSION = 20261226;
       const DB_ROOT = (window.RBNSuite && RBNSuite.DB_PATHS && RBNSuite.DB_PATHS.kingdomTimeline) || "kingdom_timelines";
 
       // 既知サーバーの初期開設日（#2011 = 2026-05-01）
@@ -882,7 +1017,7 @@
         "2011": "2026-05-01"
       };
 
-      // アルテマ準拠・キングショット標準マイルストーン（Day 0〜540+）
+      // kingshot.net（2026/12最新構成・#2011基準）準拠 キングショット標準マイルストーン（Day 0〜654）
       const DEFAULT_MILESTONES = [
         { id: "m_d0_gen1", day: 0, cat: "hero", titleJa: "サーバー開設 ＆ 第1世代英雄（S1）", titleEn: "Server Launch & Gen 1 Heroes", desc: "アマデウス・ヘルガ・ジェベル・サロ等の初期英雄が登場。まずは都市レベルと研究を最速で進める時期。", prep: "VIPログインとデイリー任務を毎日消化し、初期ダイヤを貯めておく。" },
         { id: "m_d7_hog", day: 7, cat: "event", titleJa: "初「最強領主 / 総督の殿堂」＆ 聖域・要塞戦の幕開け", titleEn: "First Hall of Governors / Sanctuary & Fortress", desc: "サーバー初の大型ポイント競争イベントと、同盟で競う聖域・要塞戦が開幕します。", prep: "建設・研究の加速アイテムはイベント対象日まで温存すると報酬が伸びます。" },
@@ -899,17 +1034,23 @@
         { id: "m_d110_gen3", day: 110, cat: "hero", titleJa: "第3世代英雄（S3）：エリック・ペーラ・イェーガー", titleEn: "Generation 3 Heroes (Eric / Petra / Jaeger)", desc: "巨熊超重要キャラ「ペーラ（騎）」と「イェーガー（弓）」が登場！ペーラの敵被ダメ+50%は集結主・乗り手ともに最強クラス。", prep: "ペーラの獲得＆専用装備・スキルLv5を最優先で狙いましょう（※ゾーイとのスキル干渉に注意）。" },
         { id: "m_d110_pet3", day: 110, cat: "pet", titleJa: "第3世代ペット解禁（ライオン・ハイイログマ）", titleEn: "Generation 3 Pets (Lion / Grizzly Bear)", desc: "第3世代英雄と同時期に火力・耐久系の上位ペットが解禁されます。", prep: "ペット解放直後の育成用に調教マークを温存。" },
         { id: "m_d150_tg5", day: 150, cat: "building", titleJa: "黄金 TG4〜TG5 ＆ 黄金るつぼ解禁（王国移民対象）", titleEn: "Truegold 4-5 & Truegold Crucible / Transfer Eligible", desc: "黄金Lv4〜5と「黄金るつぼ（黄金精錬）」が解禁！この段階からクロスサーバー王国移民の対象帯に入ります。", prep: "TG5到達に向けて黄金と加速を温存。精錬は毎日割引分を優先。" },
-        { id: "m_d195_gen4", day: 195, cat: "hero", titleJa: "第4世代英雄（S4）：アルカ・マーゴ・ローザ", titleEn: "Generation 4 Heroes (Alcar / Margot / Rosa)", desc: "熊編成の定番「マーゴ（騎・攻撃+25%）」「ローザ（弓）」「アルカ（歩・集結主向き）」が登場！", prep: "マーゴは乗り手Sランク筆頭クラス。ルーレット＆汎用欠片の投入先として超優秀です。" },
+        { id: "m_d195_gen4", day: 195, cat: "hero", titleJa: "第4世代英雄（S4）：アルカ・マーゴ・ローザ（＋S2黄金の鍵追加）", titleEn: "Generation 4 Heroes (Alcar / Margot / Rosa) & Gen 2 Gold Key", desc: "熊編成の定番「マーゴ（騎・攻撃+25%）」「ローザ（弓・ルーレット）」「アルカ（歩）」が登場！同時にS2英雄が黄金の鍵プールへ追加。", prep: "マーゴは乗り手Sランク筆頭クラス。ルーレット＆汎用欠片の投入先として超優秀です。" },
         { id: "m_d195_pet4", day: 195, cat: "pet", titleJa: "第4世代ペット解禁（ジャイアントライノ・マイティバイソン）", titleEn: "Generation 4 Pets (Giant Rhino / Mighty Bison)", desc: "第4世代英雄と同時に強力な戦闘バフを持つ第4世代ペットが登場します。", prep: "最強王国のペット対象日に合わせて一気にレベル上げ。" },
         { id: "m_d220_waracad", day: 220, cat: "building", titleJa: "戦争学院（War Academy）＆ T11 黄金兵士解禁", titleEn: "War Academy & T11 Truegold Troops", desc: "最重要マイルストーン！「戦争学院」が解禁され、黄金の粉塵を使って T11 歩兵・騎兵・弓兵の研究と出撃枠・集結容量の拡張が可能になります。", prep: "黄金・鋼材・研究加速を大量に消費します。巨熊重視ならまず「T11 弓兵」ルートから最優先で解放！" },
-        { id: "m_d275_gen5", day: 275, cat: "hero", titleJa: "第5世代英雄（S5）：龍飛・スルード・ビビアン", titleEn: "Generation 5 Heroes (Long Fei / Thrud / Vivian)", desc: "巨熊Sランクの「ビビアン（弓・敵被ダメ+25%）」と「スルード（騎）」「龍飛（歩）」が登場！", prep: "ビビアンは重複不可枠ですが超強力。S4のローザから弓集結主を更新する絶好のタイミングです。" },
-        { id: "m_d275_pet5", day: 275, cat: "pet", titleJa: "第5世代ペット解禁（グレートムース・アルファ黒豹）", titleEn: "Generation 5 Pets (Great Moose / Alpha Black Panther)", desc: "第5世代英雄に合わせて上位戦闘ペットが追加されます。", prep: "ペット用アイテムをイベント日に合わせて投入。" },
-        { id: "m_d315_tg68", day: 315, cat: "building", titleJa: "黄金 TG6〜TG8 ＆ 精錬黄金（超精錬）解禁", titleEn: "Truegold 6-8 & Tempered Truegold", desc: "さらなる高みである TG6〜TG8 と精錬黄金システムが開放され、上級研究ツリーも拡張されます。", prep: "普段の黄金回収に加え、精錬黄金の毎日割引分をコツコツ積み上げるのが重要。" },
-        { id: "m_d355_gen6", day: 355, cat: "hero", titleJa: "第6世代英雄（S6）：トリトン・ソフィア・ヤン", titleEn: "Generation 6 Heroes (Triton / Sophia / Yang)", desc: "弓集結主の大幅強化となる「ヤン（弓）」と耐久・騎兵強化の「トリトン（歩）」「ソフィア（騎）」が登場。", prep: "ヤンは4ターン毎の追加攻撃が強力。S5ビビアンからの弓主力ステップアップ候補。" },
-        { id: "m_d355_pet6", day: 355, cat: "pet", titleJa: "第6世代ペット解禁（装甲戦象・白ライオン）", titleEn: "Generation 6 Pets (Ironclad War Elephant / Regal White Lion)", desc: "第6世代英雄と同時に高倍率バフを持つ第6世代ペットが解禁されます。", prep: "イベント報酬でペット育成素材を確保。" },
-        { id: "m_d440_gen7", day: 440, cat: "hero", titleJa: "第7世代英雄（S7）：チャールズ・アイヴァ・レン&ロン", titleEn: "Generation 7 Heroes (Charles / Aiva / Ren & Ron)", desc: "騎兵最強格「アイヴァ（敵防御-25%）」と弓最強格「レン&ロン（攻撃+15%&殺傷+10%）」が登場！熊スコアが一気に伸びる世代。", prep: "アイヴァとレン&ロンはどちらも乗り手・集結主両対応の超当たり世代。汎用欠片を温存推奨！" },
-        { id: "m_d440_pet7", day: 440, cat: "pet", titleJa: "第7世代ペット解禁（装甲戦熊 ほか）", titleEn: "Generation 7 Pets (Ironclad War Bear)", desc: "第7世代に合わせた最上位クラスの戦闘ペットが解禁されます。", prep: "ペット調教素材を温存して一気に強化。" },
-        { id: "m_d530_gen8", day: 530, cat: "hero", titleJa: "第8世代英雄（S8）：ディエゴ・リズ・ルナ", titleEn: "Generation 8 Heroes (Diego / Liz / Luna)", desc: "現環境最前線の「ルナ（弓・攻撃+25%）」「リズ（騎・殺傷+50%確率）」「ディエゴ（歩・集結主向き）」が登場！", prep: "ルナ・リズともに巨熊Sランク筆頭。ダイヤと汎用欠片を最大限温存して備えましょう。" }
+        { id: "m_d276_gen5", day: 276, cat: "hero", titleJa: "第5世代英雄（S5）：龍飛・スルード・ビビアン（＋S3黄金の鍵追加）", titleEn: "Generation 5 Heroes (Long Fei / Thrud / Vivian) & Gen 3 Gold Key", desc: "巨熊Sランクの「ビビアン（弓・敵被ダメ+25%）」「スルード（騎）」「龍飛（歩・ルーレット）」が登場！同時にS3英雄が黄金の鍵へ追加。", prep: "ビビアンは重複不可枠ですが超強力。ルーレット用のダイヤを事前温存しておきましょう。" },
+        { id: "m_d276_pet5", day: 276, cat: "pet", titleJa: "第5世代ペット解禁（グレートムース・アルファ黒豹）", titleEn: "Generation 5 Pets (Great Moose / Alpha Black Panther)", desc: "第5世代英雄に合わせて上位戦闘ペットが追加されます。", prep: "ペット用アイテムをイベント日に合わせて投入。" },
+        { id: "m_d276_masters78", day: 276, cat: "building", titleJa: "第7・第8マスター解禁（イスノール・アエナ）", titleEn: "7th and 8th Masters (Isnor and Aena)", desc: "マスター学院に第7・第8マスター「イスノール」「アエナ」が新たに追加され、部隊・内政バフをさらに強化できます。", prep: "マスター育成素材・好感度アイテムを温存しておくと解禁直後に伸ばせます。" },
+        { id: "m_d318_tg68", day: 318, cat: "building", titleJa: "黄金 TG6〜TG8 ＆ 精錬黄金（超精錬）解禁", titleEn: "Truegold 6-8 & Tempered Truegold / Super Refinement", desc: "主要施設と戦争学院がTG8まで開放され、精錬黄金（超精錬）や各兵種の新スキル研究が可能になります。", prep: "普段の黄金回収に加え、精錬黄金の毎日割引分をコツコツ積み上げるのが重要。" },
+        { id: "m_d360_gen6", day: 360, cat: "hero", titleJa: "第6世代英雄（S6）：トリトン・ソフィア・ヤン（＋S4黄金の鍵追加）", titleEn: "Generation 6 Heroes (Triton / Sophia / Yang) & Gen 4 Gold Key", desc: "弓集結主強化の「ヤン（弓）」「ソフィア（騎・ルーレット）」「トリトン（歩）」が登場！同時にS4英雄が黄金の鍵へ追加。", prep: "ヤンは4ターン毎の追加攻撃が強力。ルーレット用ダイヤと汎用欠片を計画配分。" },
+        { id: "m_d360_pet6", day: 360, cat: "pet", titleJa: "第6世代ペット解禁（装甲戦象・白ライオン）", titleEn: "Generation 6 Pets (Ironclad War Elephant / Regal White Lion)", desc: "第6世代英雄と同時に高倍率バフを持つ第6世代ペットが解禁されます。", prep: "イベント報酬でペット育成素材を確保。" },
+        { id: "m_d444_gen7", day: 444, cat: "hero", titleJa: "第7世代英雄（S7）：チャールズ・アイヴァ・レン&ロン（＋S5黄金の鍵追加）", titleEn: "Generation 7 Heroes (Charles / Ava / Wee & Woo) & Gen 5 Gold Key", desc: "騎兵最強格「アイヴァ（敵防御-25%）」と弓最強格「レン&ロン（ルーレット・攻撃+15%&殺傷+10%）」が登場！熊スコアが一気に伸びる世代。", prep: "アイヴァとレン&ロンはどちらも超当たり世代。汎用欠片＆ダイヤを温存推奨！" },
+        { id: "m_d444_pet7", day: 444, cat: "pet", titleJa: "第7世代ペット解禁（装甲戦熊 ほか）", titleEn: "Generation 7 Pets (Ironclad War Bear)", desc: "第7世代に合わせた最上位クラスの戦闘ペットが解禁されます。", prep: "ペット調教素材を温存して一気に強化。" },
+        { id: "m_d486_advtg", day: 486, cat: "building", titleJa: "上級黄金研究（Advanced Truegold Research）解禁", titleEn: "Advanced Truegold Research", desc: "戦争学院・黄金関連の上級研究ツリーが拡張され、さらなる兵士ステータス強化が解禁されます。", prep: "黄金の粉塵・鋼材・研究加速を事前に備蓄しておきましょう。" },
+        { id: "m_d528_gen8", day: 528, cat: "hero", titleJa: "第8世代英雄（S8）：ディエゴ・リズ・ルナ（＋S6黄金の鍵追加）", titleEn: "Generation 8 Heroes (Diego / Liz / Luna) & Gen 6 Gold Key", desc: "最前線の「ルナ（弓・攻撃+25%）」「リズ（騎・殺傷+50%確率）」「ディエゴ（歩・ルーレット）」が登場！同時にS6英雄が黄金の鍵へ追加。", prep: "ルナ・リズともに巨熊Sランク筆頭。ダイヤと汎用欠片を最大限温存して備えましょう。" },
+        { id: "m_d528_pet8", day: 528, cat: "pet", titleJa: "第8世代ペット解禁", titleEn: "Generation 8 Pets", desc: "第8世代英雄に合わせて新たな上位ペットが追加されます。", prep: "ペット調教素材を最強王国対象日に合わせて投入。" },
+        { id: "m_d612_gen9", day: 612, cat: "hero", titleJa: "第9世代英雄（S9）：バイヤール・ロッテ・テイア（＋S7黄金の鍵追加）", titleEn: "Generation 9 Heroes (Bayar / Lotte / Theia) & Gen 7 Gold Key", desc: "第9世代英雄「バイヤール（ルーレット）」「ロッテ（歩）」「テイア（弓）」が登場！同時にS7英雄が黄金の鍵プールへ追加。", prep: "新世代に向けてルーレット用ダイヤ・汎用欠片・専用装備素材を計画温存。" },
+        { id: "m_d612_govinf", day: 612, cat: "building", titleJa: "領主装備・注入強化（Governor Gear Infusion）解禁", titleEn: "Governor Gear Infusion", desc: "領主装備をさらに一段階強化できる「注入（Infusion）」システムが解禁されます。", prep: "領主装備の強化素材・設計図を最強王国等のイベントに向けて温存。" },
+        { id: "m_d654_tg910", day: 654, cat: "building", titleJa: "黄金 TG9〜TG10 解禁", titleEn: "Truegold 9 & 10", desc: "都市・兵舎のさらなる上限解放となる「黄金 TG9・TG10」が解禁されます。", prep: "大量の黄金・精錬黄金・建設加速が必要になるため長期的に備蓄。" }
       ];
 
       let sharedSettings = RBNSuite.loadSharedSettings();
@@ -951,7 +1092,20 @@
       const pasteImportModal = document.getElementById("pasteImportModal");
       const pasteRawTextarea = document.getElementById("pasteRawTextarea");
       const pasteErrMsg = document.getElementById("pasteErrMsg");
+      const runLocalPasteBtn = document.getElementById("runLocalPasteBtn");
       const runPasteParseBtn = document.getElementById("runPasteParseBtn");
+      const mergeTextImportChk = document.getElementById("mergeTextImportChk");
+      const tabPasteTextBtn = document.getElementById("tabPasteTextBtn");
+      const tabPasteShotBtn = document.getElementById("tabPasteShotBtn");
+      const pasteTextPane = document.getElementById("pasteTextPane");
+      const pasteShotPane = document.getElementById("pasteShotPane");
+      const shotDropzone = document.getElementById("shotDropzone");
+      const shotFileInput = document.getElementById("shotFileInput");
+      const shotThumbs = document.getElementById("shotThumbs");
+      const mergeShotImportChk = document.getElementById("mergeShotImportChk");
+      const shotErrMsg = document.getElementById("shotErrMsg");
+      const runShotParseBtn = document.getElementById("runShotParseBtn");
+      let uploadedShotItems = []; // [{ id, mimeType, base64, dataUrl }]
 
       const editMilestoneModal = document.getElementById("editMilestoneModal");
       const settingsModal = document.getElementById("settingsModal");
@@ -1014,8 +1168,10 @@
         return {
           serverId: sid,
           openedDate: opened,
-          sourceLabel: sid === "2011" ? "📋 標準スケジュール（#2011基準）" : `📋 標準スケジュール（#${sid}仮推定・最新取得推奨）`,
+          sourceLabel: sid === "2011" ? "📋 標準スケジュール（#2011・2026/12版）" : `📋 標準スケジュール（#${sid}仮推定・最新取得推奨）`,
           updatedAt: 0,
+          isBaseline: true,
+          schemaVersion: BASELINE_SCHEMA_VERSION,
           milestones: JSON.parse(JSON.stringify(DEFAULT_MILESTONES))
         };
       }
@@ -1272,15 +1428,19 @@
 
       function buildTranslationPromptForUrl(serverId) {
         const targetUrl = `https://kingshot.net/kingdom-timeline/${serverId}`;
+        const trackerUrl = "https://kingshot.net/tools/kingdom-age-tracker";
         const today = getTodayYmd();
         return [
-          `次のURLにアクセスし、スマホゲーム『Kingshot（キングショット）』の王国 #${serverId} の最新タイムライン情報（開設日・現在の経過日数・英雄世代・ペット世代・黄金時代/TG・戦争学院/T11・各種イベント解禁予定）をすべて読み取り、日本人プレイヤー向けに分かりやすく翻訳・整理したJSONのみを出力してください。`,
+          `次のURLにアクセスし、スマホゲーム『Kingshot（キングショット）』の王国 #${serverId} の最新タイムライン情報（開設日・現在の経過日数・英雄世代・ペット世代・マスター追加・黄金の鍵プール追加・黄金時代/TG・戦争学院/T11・上級黄金研究・領主装備注入・各種イベント解禁予定）をすべて読み取り、日本人プレイヤー向けに分かりやすく翻訳・整理したJSONのみを出力してください。`,
           `対象URL: ${targetUrl}`,
+          `補助参照URL: ${trackerUrl}`,
           `基準日（今日）: ${today}`,
           "",
           "【必ず守る翻訳ルール（日本語版キングショット・アルテマ準拠）】",
-          "- 英雄名の日本語統一：Amadeus→アマデウス / Helga→ヘルガ / Jabel→ジェベル / Saul→サロ / Zoe→ゾーイ / Hilde→ヒルデ / Marlin→マリン / Eric→エリック / Petra→ペーラ / Jaeger→イェーガー / Alcar→アルカ / Margot→マーゴ / Rosa→ローザ / Long Fei→龍飛 / Thrud→スルード / Vivian→ビビアン / Triton→トリトン / Sophia→ソフィア / Yang→ヤン / Charles→チャールズ / Ava/Aiva→アイヴァ / Wee & Woo / Ren & Ron→レン&ロン / Diego→ディエゴ / Liz→リズ / Luna→ルナ",
-          "- 用語の日本語統一：Truegold (TG)→黄金（TG） / War Academy→戦争学院 / Castle Battle→王城決戦 / Sanctuary→聖域戦 / Fortress→要塞戦 / Hall of Governors→最強領主（総督の殿堂） / Kingdom of Power (KvK)→最強王国（KvK） / Truegold Crucible→黄金るつぼ / Kingdom Transfer→王国移民 / Hero Gear Reforge→英雄装備再鍛造",
+          "- 英雄名の日本語統一：Amadeus→アマデウス / Helga→ヘルガ / Jabel→ジェベル / Saul→サロ / Zoe→ゾーイ / Hilde→ヒルデ / Marlin→マリン / Eric→エリック / Petra→ペーラ / Jaeger→イェーガー / Alcar→アルカ / Margot→マーゴ / Rosa→ローザ / Long Fei→龍飛 / Thrud→スルード / Vivian→ビビアン / Triton→トリトン / Sophia→ソフィア / Yang→ヤン / Charles→チャールズ / Ava/Aiva→アイヴァ / Wee & Woo / Ren & Ron→レン&ロン / Diego→ディエゴ / Liz→リズ / Luna→ルナ / Bayar→バイヤール / Lotte→ロッテ / Theia→テイア",
+          "- マスター名の日本語統一：Guinevere→ギネヴィア / Wilson→ウィルソン / Isnor→イスノール / Aena→アエナ",
+          "- 用語の日本語統一：Truegold (TG)→黄金（TG） / War Academy→戦争学院 / Advanced Truegold Research→上級黄金研究 / Tempered Truegold→精錬黄金 / Governor Gear Infusion→領主装備・注入強化 / Gold Key Pool→黄金の鍵プール追加 / Hero Roulette→ラッキールーレット / Masters→マスター / Castle Battle→王城決戦 / Sanctuary→聖域戦 / Fortress→要塞戦 / Hall of Governors→最強領主（総督の殿堂） / Kingdom of Power (KvK)→最強王国（KvK） / Truegold Crucible→黄金るつぼ / Kingdom Transfer→王国移民 / Hero Gear Reforge→英雄装備再鍛造",
+          "- 同じ日付に複数コンテンツ（英雄・ペット・マスター・黄金の鍵等）が解禁される場合は、見やすく1項目ずつ分けるか分かりやすく整理してください。",
           "",
           "【出力JSON形式（この形式の ```json コードブロックのみ出力）】",
           "```json",
@@ -1290,7 +1450,7 @@
           '  "note": "取得できた情報や進行度調整に関する補足（1行）",',
           '  "milestones": [',
           "    {",
-          '      "day": 220,',
+          '      "day": 276,',
           '      "fixedDate": "YYYY-MM-DD（元サイトに具体日付があれば記載、なければ空文字）",',
           '      "cat": "hero | pet | building | event",',
           '      "titleJa": "分かりやすい日本語タイトル",',
@@ -1306,9 +1466,10 @@
 
       function buildTranslationPromptForPastedText(serverId, pastedText) {
         return [
-          `以下は『Kingshot（キングショット）』の王国 #${serverId} のタイムライン（kingshot.net）からコピーしたテキストです。`,
-          "このテキストから開設日とすべての解禁マイルストーン（英雄・ペット・黄金/施設・イベント）を抽出し、日本人プレイヤー向けに分かりやすく翻訳・整理したJSONのみを出力してください。",
-          "英雄名はアルテマ準拠の日本語名（ペーラ・アルカ・マーゴ・ローザ・龍飛・スルード・ビビアン・トリトン・ソフィア・ヤン・アイヴァ・レン&ロン・ディエゴ・リズ・ルナ等）、Truegoldは「黄金（TG）」、War Academyは「戦争学院」に統一してください。",
+          `以下は『Kingshot（キングショット）』の王国 #${serverId} のタイムライン（kingshot.net）からコピーしたテキスト（英語原文またはGoogle翻訳済み日本語）です。`,
+          "このテキストから開設日とすべての解禁マイルストーン（英雄・ペット・マスター・黄金の鍵追加・黄金/TG・戦争学院/T11・上級黄金研究・領主装備注入・イベント等）を漏れなく抽出し、日本人プレイヤー向けに分かりやすく翻訳・整理したJSONのみを出力してください。",
+          "英雄名はアルテマ準拠（ペーラ・アルカ・マーゴ・ローザ・龍飛・スルード・ビビアン・トリトン・ソフィア・ヤン・アイヴァ・レン&ロン・ディエゴ・リズ・ルナ・バイヤール・ロッテ・テイア等）、Truegoldは「黄金（TG）」、War Academyは「戦争学院」、Mastersは「マスター」、Governor Gear Infusionは「領主装備・注入強化」に統一してください。",
+          "日付が「February 1, 2027」や「2027年2月1日」の形式でも必ず fixedDate を YYYY-MM-DD に変換して出力してください。",
           "",
           "【出力JSON形式（```json コードブロックのみ出力）】",
           "```json",
@@ -1316,13 +1477,34 @@
           `  "serverId": "${serverId}",`,
           '  "openedDate": "YYYY-MM-DD",',
           '  "milestones": [',
-          '    { "day": 220, "fixedDate": "YYYY-MM-DD", "cat": "building", "titleJa": "日本語タイトル", "titleEn": "English Name", "desc": "説明", "prep": "準備アドバイス" }',
+          '    { "day": 276, "fixedDate": "2027-02-01", "cat": "hero", "titleJa": "日本語タイトル", "titleEn": "English Name", "desc": "説明", "prep": "準備アドバイス" }',
           "  ]",
           "}",
           "```",
           "",
           "【貼り付けテキスト】",
-          pastedText.slice(0, 22000)
+          pastedText.slice(0, 28000)
+        ].join("\n");
+      }
+
+      function buildTranslationPromptForScreenshots(serverId) {
+        const today = getTodayYmd();
+        return [
+          `添付画像は『Kingshot（キングショット）』の王国 #${serverId} のタイムライン画面（kingshot.net 等）のスクリーンショットです。基準日（今日）は ${today} です。`,
+          "画像内に写っている開設日（分かる場合）と、表示されているすべての解禁マイルストーン（日付・Day・英雄・ペット・マスター・黄金の鍵追加・黄金/TG・戦争学院・上級黄金研究・領主装備注入・イベント等）を読み取り、日本人プレイヤー向けに分かりやすく翻訳・整理したJSONのみを出力してください。",
+          "英雄名はアルテマ準拠（龍飛・スルード・ビビアン・トリトン・ソフィア・ヤン・チャールズ・アイヴァ・レン&ロン・ディエゴ・リズ・ルナ・バイヤール・ロッテ・テイア等）、Truegoldは「黄金（TG）」、War Academyは「戦争学院」に統一してください。",
+          "画像内の日付（例: February 1, 2027 / Feb 1, 2027 / 2027年2月1日）は必ず YYYY-MM-DD 形式で fixedDate に入れてください。複数画像で重複する予定は1件にまとめてください。",
+          "",
+          "【出力JSON形式（```json コードブロックのみ出力）】",
+          "```json",
+          "{",
+          `  "serverId": "${serverId}",`,
+          '  "openedDate": "YYYY-MM-DD（画像内に記載なければ空文字）",',
+          '  "milestones": [',
+          '    { "day": 276, "fixedDate": "2027-02-01", "cat": "hero", "titleJa": "日本語タイトル", "titleEn": "English Name", "desc": "説明", "prep": "準備アドバイス" }',
+          "  ]",
+          "}",
+          "```"
         ].join("\n");
       }
 
@@ -1398,7 +1580,7 @@
         return sorted;
       }
 
-      async function callGeminiTimeline(apiKey, promptText, useUrlTools, onStatus) {
+      async function callGeminiTimelineWithParts(apiKey, partsArray, useUrlTools, onStatus) {
         const primary = getSelectedTimelineModel();
         let noticeModel = "";
         try { noticeModel = String(localStorage.getItem("ks_gemini_model") || "").trim(); } catch (_) {}
@@ -1416,15 +1598,15 @@
 
         const attemptErrors = [];
         let triedDiscovery = false;
+        const hasImages = Array.isArray(partsArray) && partsArray.some((p) => p && p.inline_data);
 
         const tryModelList = async (models) => {
-          // 無料枠で google_search のクォータが0のケースが多いため、まず url_context 単体を最優先！
           const toolPlans = useUrlTools
             ? [
                 { label: "URL直接読込", tools: [{ url_context: {} }] },
                 { label: "Google検索連携", tools: [{ google_search: {} }] }
               ]
-            : [{ label: "テキスト解析", tools: null }];
+            : [{ label: hasImages ? "画像Vision解析" : "テキスト解析", tools: null }];
 
           for (let i = 0; i < models.length; i++) {
             const modelName = models[i];
@@ -1433,7 +1615,7 @@
               if (onStatus) onStatus(`${modelName}（${plan.label}）で取得＆日本語翻訳中...`);
 
               const bodyObj = {
-                contents: [{ parts: [{ text: promptText }] }],
+                contents: [{ parts: partsArray }],
                 generationConfig: { temperature: 0.15 }
               };
               if (plan.tools) bodyObj.tools = plan.tools;
@@ -1451,7 +1633,6 @@
                 if (!res.ok) {
                   const errMsg = data?.error?.message || `HTTP ${res.status}`;
                   attemptErrors.push(`[${modelName}/${plan.label}] ${errMsg}`);
-                  // モデル自体が廃止・未存在(404)なら即次モデルへ。クォータ/ツール不可は別ツールも試す
                   if (res.status === 404 || /not found|no longer available|not supported for generateContent/i.test(errMsg)) {
                     break;
                   }
@@ -1496,102 +1677,451 @@
         throw new Error(attemptErrors.slice(0, 3).join(" ／ ") || "取得に失敗しました");
       }
 
-      // ==================== ローカル内蔵パーサー＆日本語辞書（API無料枠超過時の自動フォールバック） ====================
-      function translateEnMilestoneLocal(rawLine) {
+      async function callGeminiTimeline(apiKey, promptText, useUrlTools, onStatus) {
+        return callGeminiTimelineWithParts(apiKey, [{ text: promptText }], useUrlTools, onStatus);
+      }
+
+      // ==================== ローカル内蔵パーサー＆日本語辞書（新構成・英語月名・日本語翻訳版すべて対応） ====================
+      const EN_MONTH_MAP = {
+        jan: 1, january: 1,
+        feb: 2, february: 2,
+        mar: 3, march: 3,
+        apr: 4, april: 4,
+        may: 5,
+        jun: 6, june: 6,
+        jul: 7, july: 7,
+        aug: 8, august: 8,
+        sep: 9, sept: 9, september: 9,
+        oct: 10, october: 10,
+        nov: 11, november: 11,
+        dec: 12, december: 12
+      };
+
+      function buildYmdSafe(year, month, day) {
+        const y = Number(year), m = Number(month), d = Number(day);
+        if (!Number.isFinite(y) || !Number.isFinite(m) || !Number.isFinite(d)) return "";
+        if (y < 2023 || y > 2035 || m < 1 || m > 12 || d < 1 || d > 31) return "";
+        return `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+      }
+
+      function extractDateFromLine(str) {
+        const s = String(str || "").trim();
+        if (!s) return "";
+
+        // 1) YYYY-MM-DD / YYYY/MM/DD / YYYY.MM.DD
+        let m = s.match(/(20\d{2})[-\/\.](\d{1,2})[-\/\.](\d{1,2})/);
+        if (m) return buildYmdSafe(m[1], m[2], m[3]);
+
+        // 2) 日本語日付: 2027年2月1日 / 2027年02月01日
+        m = s.match(/(20\d{2})\s*年\s*(\d{1,2})\s*月\s*(\d{1,2})\s*日/);
+        if (m) return buildYmdSafe(m[1], m[2], m[3]);
+
+        // 3) 英語月名 先頭: February 1, 2027 / Feb 1st, 2027 / Oct 11 2027
+        m = s.match(/\b(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(20\d{2})\b/i);
+        if (m) {
+          const mo = EN_MONTH_MAP[m[1].toLowerCase()];
+          if (mo) return buildYmdSafe(m[3], mo, m[2]);
+        }
+
+        // 4) 英語月名 日先頭: 1 February 2027 / 14 Feb 2028
+        m = s.match(/\b(\d{1,2})(?:st|nd|rd|th)?\s+(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\.?,?\s+(20\d{2})\b/i);
+        if (m) {
+          const mo = EN_MONTH_MAP[m[2].toLowerCase()];
+          if (mo) return buildYmdSafe(m[3], mo, m[1]);
+        }
+
+        // 5) 米国スラッシュ形式: MM/DD/YYYY
+        m = s.match(/\b(\d{1,2})\/(\d{1,2})\/(20\d{2})\b/);
+        if (m) return buildYmdSafe(m[3], m[1], m[2]);
+
+        return "";
+      }
+
+      function extractDayOrRelativeFromLine(str, todayYmd) {
+        const s = String(str || "").trim();
+        let dayNum = null;
+        let relDate = "";
+
+        // Day 276 / Day: 276 / 276日目 / D276
+        const dayM = s.match(/(?:\bDay\s*[:#]?\s*(\d{1,4})\b|(\d{1,4})\s*日目|経過\s*(\d{1,4})\s*日)/i);
+        if (dayM) {
+          dayNum = Number(dayM[1] || dayM[2] || dayM[3]);
+        }
+
+        // 相対日数: in 37 days / 37 days left / あと37日 / 残り37日 / 37日後
+        const futM = s.match(/(?:\bin\s+(\d{1,4})\s+days?\b|\b(\d{1,4})\s+days?\s+(?:left|remaining)\b|(?:あと|残り)\s*(\d{1,4})\s*日|(\d{1,4})\s*日後)/i);
+        if (futM) {
+          const n = Number(futM[1] || futM[2] || futM[3] || futM[4]);
+          if (Number.isFinite(n)) relDate = addDaysToYmd(todayYmd, n);
+        } else {
+          const pastM = s.match(/(?:\b(\d{1,4})\s+days?\s+ago\b|(\d{1,4})\s*日前)/i);
+          if (pastM) {
+            const n = Number(pastM[1] || pastM[2]);
+            if (Number.isFinite(n)) relDate = addDaysToYmd(todayYmd, -n);
+          }
+        }
+
+        return { dayNum, relDate };
+      }
+
+      function stripDateAndDayTokens(str) {
+        return String(str || "")
+          .replace(/(20\d{2})[-\/\.](\d{1,2})[-\/\.](\d{1,2})/g, "")
+          .replace(/(20\d{2})\s*年\s*(\d{1,2})\s*月\s*(\d{1,2})\s*日/g, "")
+          .replace(/\b(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\.?\s+\d{1,2}(?:st|nd|rd|th)?,?\s+20\d{2}\b/gi, "")
+          .replace(/\b\d{1,2}(?:st|nd|rd|th)?\s+(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\.?,?\s+20\d{2}\b/gi, "")
+          .replace(/\b\d{1,2}\/\d{1,2}\/20\d{2}\b/g, "")
+          .replace(/\bDay\s*[:#]?\s*\d{1,4}\b/gi, "")
+          .replace(/\d{1,4}\s*日目/g, "")
+          .replace(/\bin\s+\d{1,4}\s+days?\b/gi, "")
+          .replace(/\b\d{1,4}\s+days?\s+(?:left|remaining|ago)\b/gi, "")
+          .replace(/(?:あと|残り)\s*\d{1,4}\s*日/g, "")
+          .replace(/\d{1,4}\s*日(?:後|前)/g, "")
+          .replace(/[\(\)\[\]（）•·|｜\-–—:,：、・\s]+/g, " ")
+          .trim();
+      }
+
+      function isTimelineNoiseLine(rawLine) {
+        const s = String(rawLine || "").trim();
+        if (!s || s.length < 3) return true;
+        if (/^(?:home|tools?|guides?|heroes?|pets?|events?|timeline|kingdom\s*timeline|kingdom\s*age|server\s*age|select\s+kingdom|search|filter|all|upcoming|completed|past|unlocked|locked|active|current|next|today|yesterday|tomorrow|status|date|countdown|details?|more|show\s+more|view\s+all|back|menu|login|sign\s*in|privacy|terms|cookie|copyright|kingshot\.net|share|copy|reset|close|overview|summary|kingdom\s*info|server\s*info|current\s*generation|current\s*hero\s*generation|next\s*milestone|upcoming\s*milestones?|past\s*milestones?|completed\s*milestones?|transfer\s*status)$/i.test(s)) {
+          return true;
+        }
+        if (/^(?:ホーム|ツール|ガイド|検索|フィルター|すべて|今後|完了|過去|解禁済み|未解禁|現在|次|詳細|閉じる|メニュー|コピー|共有|キングショット|概要|ステータス|王国情報|現在の世代|次のマイルストーン|今後のマイルストーン|過去のマイルストーン)$/.test(s)) {
+          return true;
+        }
+        if (/^\d{1,4}\s*(?:days?|weeks?|months?|years?|hrs?|hours?|mins?|minutes?|日|週間|か月|ヶ月|年)$/i.test(s)) {
+          return true;
+        }
+        if (/^(?:opened|launch(?:ed)?|created|started|kingdom\s*#?\d+|server\s*#?\d+|k\d{2,5}|#\d{2,5}|開設日|王国番号|サーバー番号|現在の経過日数)/i.test(s) && s.length < 40) {
+          return true;
+        }
+        if (/^©|all\s+rights\s+reserved|https?:\/\//i.test(s)) return true;
+        return false;
+      }
+
+      function isLikelyDescriptionSentence(rawLine) {
+        const s = String(rawLine || "").trim();
+        if (s.length > 85) return true;
+        if (/^(?:allows?|adds?|opens?|introduces?|enables?|features?|includes?|provides?|lets?|makes?|gives?|players?|governors?|main\s+buildings?|this\s+|these\s+|you\s+can|can\s+be|available\s+|with\s+the\s+|during\s+this|after\s+this|once\s+)/i.test(s)) {
+          return true;
+        }
+        if (/\b(?:can\s+reach|allowing|introducing|featuring|your\s+kingdom|will\s+be|becomes?\s+available|for\s+infantry|can\s+now)\b/i.test(s)) {
+          return true;
+        }
+        if (/(?:ます|です|できます|されます|なります|ください|ましょう)[。．!]?$/.test(s)) {
+          return true;
+        }
+        return false;
+      }
+
+      function translateMilestoneLineLocal(rawLine) {
+        const s = String(rawLine || "").trim();
         const dict = [
-          [/Generation\s*1\s*Heroes?/i, "第1世代英雄（S1）", "hero", "アマデウス・ヘルガ・ジェベル・サロ等の初期英雄"],
-          [/Generation\s*2\s*Heroes?/i, "第2世代英雄（S2）：ゾーイ・ヒルデ・マリン", "hero", "ラッキールーレット等で登場。ダイヤを温存して星4以上を狙う"],
-          [/Generation\s*3\s*Heroes?/i, "第3世代英雄（S3）：エリック・ペーラ・イェーガー", "hero", "巨熊最強格ペーラ＆イェーガーが登場"],
-          [/Generation\s*4\s*Heroes?/i, "第4世代英雄（S4）：アルカ・マーゴ・ローザ", "hero", "マーゴ（攻撃+25%）・ローザ・アルカが登場"],
-          [/Generation\s*5\s*Heroes?/i, "第5世代英雄（S5）：龍飛・スルード・ビビアン", "hero", "巨熊Sランクのビビアン・スルード・龍飛が登場"],
-          [/Generation\s*6\s*Heroes?/i, "第6世代英雄（S6）：トリトン・ソフィア・ヤン", "hero", "弓集結主強化のヤン・トリトン・ソフィアが登場"],
-          [/Generation\s*7\s*Heroes?/i, "第7世代英雄（S7）：チャールズ・アイヴァ・レン&ロン", "hero", "アイヴァ・レン&ロンの超強力世代"],
-          [/Generation\s*8\s*Heroes?/i, "第8世代英雄（S8）：ディエゴ・リズ・ルナ", "hero", "ルナ・リズ・ディエゴの最前線世代"],
-          [/Generation\s*9\s*Heroes?/i, "第9世代英雄（S9）", "hero", "新世代英雄の解禁"],
-          [/Generation\s*1\s*Pets?/i, "第1世代ペット解禁（灰色オオカミ・オオヤマネコ・バイソン）", "pet", "ペット育成システム開放"],
-          [/Generation\s*2\s*Pets?/i, "第2世代ペット解禁（チーター・ヘラジカ）", "pet", "第2世代ペット追加"],
-          [/Generation\s*3\s*Pets?/i, "第3世代ペット解禁（ライオン・ハイイログマ）", "pet", "第3世代ペット追加"],
-          [/Generation\s*4\s*Pets?/i, "第4世代ペット解禁（ジャイアントライノ・マイティバイソン）", "pet", "第4世代ペット追加"],
-          [/Generation\s*5\s*Pets?/i, "第5世代ペット解禁（グレートムース・アルファ黒豹）", "pet", "第5世代ペット追加"],
-          [/Generation\s*6\s*Pets?/i, "第6世代ペット解禁（装甲戦象・白ライオン）", "pet", "第6世代ペット追加"],
-          [/Generation\s*7\s*Pets?/i, "第7世代ペット解禁（装甲戦熊 ほか）", "pet", "第7世代ペット追加"],
-          [/Truegold\s*(?:Age|1|TG\s*1)/i, "黄金時代（Truegold TG1〜TG3）開幕", "building", "黄金（TG）強化が解禁"],
-          [/Truegold\s*(?:4|5|Crucible)|TG\s*[45]/i, "黄金 TG4〜TG5 ＆ 黄金るつぼ解禁", "building", "TG4〜5・精錬・王国移民対象帯へ"],
-          [/Truegold\s*(?:6|7|8)|TG\s*[678]|Tempered/i, "黄金 TG6〜TG8 ＆ 精錬黄金解禁", "building", "上級黄金・超精錬システム開放"],
-          [/War\s*Academy|T11/i, "戦争学院（War Academy）＆ T11兵士解禁", "building", "黄金の粉塵でT11兵士と出撃枠を研究"],
-          [/Plains\s*Fog/i, "平原エリアの霧解除", "event", "平原への進出・領地拡大が可能に"],
-          [/Fertile\s*Land/i, "肥沃な大地の霧解除", "event", "王城周辺の肥沃な大地が開放"],
-          [/Castle\s*Battle|Sunfire/i, "王城決戦（サンファイア城争奪）", "event", "国王選出＆国王バフ解禁"],
-          [/Sanctuary/i, "聖域戦 解禁", "event", "同盟対抗の聖域争奪戦"],
-          [/Fortress/i, "要塞戦 解禁", "event", "同盟対抗の要塞争奪戦"],
-          [/Hall\s*of\s*Governors/i, "最強領主（総督の殿堂）", "event", "大型ポイント競争イベント"],
-          [/Kingdom\s*of\s*Power|KvK/i, "最強王国（KvK）解禁", "event", "他サーバーとの全面対抗戦"],
-          [/Transfer/i, "王国移民 解禁", "event", "他サーバーへの移民・受入が可能に"],
-          [/Fishing/i, "釣りコンテンツ 解禁", "event", "定期ミニイベント開放"],
-          [/Reforge|Hero\s*Gear/i, "英雄装備 再鍛造 解禁", "event", "英雄装備の強化・再鍛造が開放"],
-          [/Mystic\s*Trial/i, "神秘の試練 解禁", "event", "挑戦コンテンツ開放"],
-          [/Resource\s*Exchange/i, "同盟資源交換 解禁", "event", "同盟メンバー間で資源交換が可能に"]
+          // 黄金の鍵プール追加（英雄世代より先に判定！）
+          [/Gen(?:eration)?\s*(\d+).*Gold\s*Key|Gold\s*Key.*Gen(?:eration)?\s*(\d+)|第\s*(\d+)\s*世代.*黄金の鍵/i, (m) => {
+            const g = m[1] || m[2] || m[3];
+            return { titleJa: `第${g}世代英雄が黄金の鍵プールへ追加`, cat: "hero", desc: `第${g}世代の英雄が黄金の鍵（通常募集）から入手可能になります。` };
+          }],
+          // マスター学院（個別＆汎用）
+          [/7th\s*(?:and|&)\s*8th\s*Masters?|Isnor|Aena|イスノール|アエナ|第7.*第8.*マスター/i, "第7・第8マスター解禁（イスノール・アエナ）", "building", "マスター学院にイスノール＆アエナが追加"],
+          [/5th\s*(?:and|&)\s*6th\s*Masters?|Guinevere|Wilson|ギネヴィア|ウィルソン|第5.*第6.*マスター/i, "第5・第6マスター解禁（ギネヴィア・ウィルソン）", "building", "マスター学院にギネヴィア＆ウィルソンが追加"],
+          [/3rd\s*(?:and|&)\s*4th\s*Masters?|第3.*第4.*マスター/i, "第3・第4マスター解禁", "building", "マスター学院に新たなマスターが追加"],
+          [/1st\s*(?:and|&)\s*2nd\s*Masters?|Master\s*Academy|マスター学院/i, "マスター学院 解禁（初期マスター）", "building", "マスター育成システムが開放"],
+          [/(\d+)(?:st|nd|rd|th)\s*(?:and|&)\s*(\d+)(?:st|nd|rd|th)\s*Masters?/i, (m) => ({
+            titleJa: `第${m[1]}・第${m[2]}マスター解禁`, cat: "building", desc: "マスター学院に新たなマスターが追加されます。"
+          })],
+
+          // 英雄世代（S1〜S10・英語＆日本語対応）
+          [/(?:Gen(?:eration)?\s*1\s*Hero|第\s*1\s*世代.*英雄)/i, "第1世代英雄（S1）", "hero", "アマデウス・ヘルガ・ジェベル・サロ等の初期英雄"],
+          [/(?:Gen(?:eration)?\s*2\s*Hero|第\s*2\s*世代.*英雄)/i, "第2世代英雄（S2）：ゾーイ・ヒルデ・マリン", "hero", "ラッキールーレット等で登場。ダイヤを温存して星4以上を狙う"],
+          [/(?:Gen(?:eration)?\s*3\s*Hero|第\s*3\s*世代.*英雄)/i, "第3世代英雄（S3）：エリック・ペーラ・イェーガー", "hero", "巨熊最強格ペーラ＆イェーガーが登場"],
+          [/(?:Gen(?:eration)?\s*4\s*Hero|第\s*4\s*世代.*英雄)/i, "第4世代英雄（S4）：アルカ・マーゴ・ローザ", "hero", "マーゴ（攻撃+25%）・ローザ・アルカが登場"],
+          [/(?:Gen(?:eration)?\s*5\s*Hero|第\s*5\s*世代.*英雄|Long\s*Fei.*Thrud|龍飛.*スルード)/i, "第5世代英雄（S5）：龍飛・スルード・ビビアン", "hero", "巨熊Sランクのビビアン・スルード・龍飛が登場"],
+          [/(?:Gen(?:eration)?\s*6\s*Hero|第\s*6\s*世代.*英雄|Triton.*Sophia|トリトン.*ソフィア)/i, "第6世代英雄（S6）：トリトン・ソフィア・ヤン", "hero", "弓集結主強化のヤン・トリトン・ソフィアが登場"],
+          [/(?:Gen(?:eration)?\s*7\s*Hero|第\s*7\s*世代.*英雄|Charles.*Ava|チャールズ.*アイヴァ)/i, "第7世代英雄（S7）：チャールズ・アイヴァ・レン&ロン", "hero", "アイヴァ・レン&ロンの超強力世代"],
+          [/(?:Gen(?:eration)?\s*8\s*Hero|第\s*8\s*世代.*英雄|Diego.*Liz|ディエゴ.*リズ)/i, "第8世代英雄（S8）：ディエゴ・リズ・ルナ", "hero", "ルナ・リズ・ディエゴの最前線世代"],
+          [/(?:Gen(?:eration)?\s*9\s*Hero|第\s*9\s*世代.*英雄|Bayar.*Lotte|バイヤール.*ロッテ)/i, "第9世代英雄（S9）：バイヤール・ロッテ・テイア", "hero", "バイヤール（ルーレット）・ロッテ（歩）・テイア（弓）が登場"],
+          [/(?:Gen(?:eration)?\s*(\d+)\s*Hero|第\s*(\d+)\s*世代.*英雄)/i, (m) => {
+            const g = m[1] || m[2];
+            return { titleJa: `第${g}世代英雄（S${g}）解禁`, cat: "hero", desc: `第${g}世代の新英雄が登場します。` };
+          }],
+
+          // ペット世代（Gen 1〜10・英語＆日本語対応）
+          [/(?:Gen(?:eration)?\s*1\s*Pet|第\s*1\s*世代.*ペット)/i, "第1世代ペット解禁（灰色オオカミ・オオヤマネコ・バイソン）", "pet", "ペット育成システム開放"],
+          [/(?:Gen(?:eration)?\s*2\s*Pet|第\s*2\s*世代.*ペット)/i, "第2世代ペット解禁（チーター・ヘラジカ）", "pet", "第2世代ペット追加"],
+          [/(?:Gen(?:eration)?\s*3\s*Pet|第\s*3\s*世代.*ペット)/i, "第3世代ペット解禁（ライオン・ハイイログマ）", "pet", "第3世代ペット追加"],
+          [/(?:Gen(?:eration)?\s*4\s*Pet|第\s*4\s*世代.*ペット)/i, "第4世代ペット解禁（ジャイアントライノ・マイティバイソン）", "pet", "第4世代ペット追加"],
+          [/(?:Gen(?:eration)?\s*5\s*Pet|第\s*5\s*世代.*ペット)/i, "第5世代ペット解禁（グレートムース・アルファ黒豹）", "pet", "第5世代ペット追加"],
+          [/(?:Gen(?:eration)?\s*6\s*Pet|第\s*6\s*世代.*ペット)/i, "第6世代ペット解禁（装甲戦象・白ライオン）", "pet", "第6世代ペット追加"],
+          [/(?:Gen(?:eration)?\s*7\s*Pet|第\s*7\s*世代.*ペット)/i, "第7世代ペット解禁（装甲戦熊 ほか）", "pet", "第7世代ペット追加"],
+          [/(?:Gen(?:eration)?\s*(\d+)\s*Pet|第\s*(\d+)\s*世代.*ペット)/i, (m) => {
+            const g = m[1] || m[2];
+            return { titleJa: `第${g}世代ペット解禁`, cat: "pet", desc: `第${g}世代の上位ペットが追加されます。` };
+          }],
+
+          // 黄金・研究・施設（順序重要：上級研究・TG9/10・TG6-8・TG4-5・TG1-3）
+          [/Advanced\s*Truegold\s*Research|上級黄金研究|高度.*黄金.*研究/i, "上級黄金研究（Advanced Truegold Research）解禁", "building", "戦争学院・黄金関連の上級研究ツリーが拡張"],
+          [/Truegold\s*(?:9|10)|TG\s*(?:9|10)|黄金\s*(?:TG)?\s*(?:9|10)/i, "黄金 TG9〜TG10 解禁", "building", "黄金Lv9〜10のさらなる上限解放"],
+          [/Truegold\s*(?:6|7|8)|TG\s*[678]|Tempered\s*Truegold|Super\s*Refinement|精錬黄金|超精錬|黄金\s*(?:TG)?\s*[678]/i, "黄金 TG6〜TG8 ＆ 精錬黄金（超精錬）解禁", "building", "主要施設・戦争学院のTG8開放と超精錬システム"],
+          [/Truegold\s*(?:4|5|Crucible)|TG\s*[45]|黄金るつぼ|黄金\s*(?:TG)?\s*[45]/i, "黄金 TG4〜TG5 ＆ 黄金るつぼ解禁", "building", "TG4〜5・精錬・王国移民対象帯へ"],
+          [/Age\s*of\s*Truegold|Truegold\s*(?:1|2|3)|TG\s*[123]|黄金時代/i, "黄金時代（Truegold TG1〜TG3）開幕", "building", "黄金（TG）強化が解禁"],
+          [/War\s*Academy|T11\s*(?:Truegold|Troop)|戦争学院/i, "戦争学院（War Academy）＆ T11兵士解禁", "building", "黄金の粉塵でT11兵士と出撃枠を研究"],
+          [/Governor\s*Gear\s*Infusion|領主装備.*注入|総督装備.*注入/i, "領主装備・注入強化（Governor Gear Infusion）解禁", "building", "領主装備の新たな注入強化システムが開放"],
+          [/Governor\s*Charm|領主宝石/i, "領主宝石（Governor Charm）解禁", "building", "領主装備の宝石強化が開放"],
+
+          // イベント・その他
+          [/Plains\s*Fog|平原.*霧/i, "平原エリアの霧解除", "event", "平原への進出・領地拡大が可能に"],
+          [/Fertile\s*Land|肥沃な大地/i, "肥沃な大地の霧解除", "event", "王城周辺の肥沃な大地が開放"],
+          [/Castle\s*Battle|Sunfire|王城決戦|サンファイア/i, "王城決戦（サンファイア城争奪）", "event", "国王選出＆国王バフ解禁"],
+          [/Sanctuary|聖域/i, "聖域戦 解禁", "event", "同盟対抗の聖域争奪戦"],
+          [/Fortress|要塞戦/i, "要塞戦 解禁", "event", "同盟対抗の要塞争奪戦"],
+          [/Hall\s*of\s*Governors|最強領主|総督の殿堂/i, "最強領主（総督の殿堂）", "event", "大型ポイント競争イベント"],
+          [/Kingdom\s*of\s*Power|KvK|最強王国/i, "最強王国（KvK）解禁", "event", "他サーバーとの全面対抗戦"],
+          [/Kingdom\s*Transfer|Transfer\s*Eligible|王国移民/i, "王国移民 解禁", "event", "他サーバーへの移民・受入が可能に"],
+          [/Fishing|釣り/i, "釣りコンテンツ 解禁", "event", "定期ミニイベント開放"],
+          [/Hero\s*Gear\s*Reforge|Reforge|英雄装備.*再鍛造/i, "英雄装備 再鍛造 解禁", "event", "英雄装備の強化・再鍛造が開放"],
+          [/Mystic\s*Trial|神秘の試練/i, "神秘の試練 解禁", "event", "挑戦コンテンツ開放"],
+          [/Resource\s*Exchange|資源交換/i, "同盟資源交換 解禁", "event", "同盟メンバー間で資源交換が可能に"],
+          [/Hero\s*Roulette|ラッキールーレット/i, "ラッキールーレット対象更新", "event", "対象英雄のルーレット開催"]
         ];
-        for (const [re, ja, cat, desc] of dict) {
-          if (re.test(rawLine)) return { titleJa: ja, cat, desc };
+
+        // 1行に「Generation 5 Heroes and Pets」のように複数要素が入っている場合は両方拾えるように配列返却も対応
+        const hits = [];
+        if (/Gen(?:eration)?\s*(\d+)\s*Heroes?\s*(?:and|&|\/)\s*(?:Gen(?:eration)?\s*\d+\s*)?Pets?/i.test(s)) {
+          const gm = s.match(/Gen(?:eration)?\s*(\d+)/i);
+          if (gm) {
+            const g = gm[1];
+            const hHit = translateMilestoneLineLocal(`Generation ${g} Heroes`);
+            const pHit = translateMilestoneLineLocal(`Generation ${g} Pets`);
+            if (hHit) hits.push(...hHit);
+            if (pHit) hits.push(...pHit);
+            if (hits.length > 0) return hits;
+          }
+        }
+
+        for (const entry of dict) {
+          const re = entry[0];
+          const m = s.match(re);
+          if (m) {
+            if (typeof entry[1] === "function") {
+              hits.push(entry[1](m));
+            } else {
+              hits.push({ titleJa: entry[1], cat: entry[2], desc: entry[3] });
+            }
+            return hits;
+          }
         }
         return null;
       }
 
+      function fallbackTranslateMilestone(rawLine, hasOwnDateOrDay) {
+        const cleaned = stripDateAndDayTokens(rawLine);
+        if (!cleaned || cleaned.length < 4 || cleaned.length > 90) return null;
+        if (isTimelineNoiseLine(cleaned)) return null;
+        if (!hasOwnDateOrDay && isLikelyDescriptionSentence(cleaned)) return null;
+        // 数字・記号だけ、または1単語の短いUI語、単独の「Generation 4」バッジ等は除外
+        if (/^[\d\W_]+$/.test(cleaned)) return null;
+        if (/^[a-zA-Z]{1,7}$/.test(cleaned)) return null;
+        if (/^(?:Gen(?:eration)?\s*\d+|第\s*\d+\s*世代)$/i.test(cleaned)) return null;
+
+        const hasKeyword = /gen(?:eration)?|hero|pet|truegold|tg\s*\d|master|academy|gear|charm|infusion|research|key|roulette|castle|kvk|transfer|sanctuary|fortress|fog|troop|t1\d|event|世代|英雄|ペット|黄金|マスター|学院|装備|宝石|注入|研究|鍵|ルーレット|王城|王国|移民|聖域|要塞|霧|兵士/i.test(cleaned);
+        if (!hasOwnDateOrDay && !hasKeyword) return null;
+
+        let ja = cleaned
+          .replace(/Generation\s*(\d+)/gi, "第$1世代")
+          .replace(/Gen\s*(\d+)/gi, "第$1世代")
+          .replace(/Truegold/gi, "黄金(TG)")
+          .replace(/War\s*Academy/gi, "戦争学院")
+          .replace(/Governor\s*Gear/gi, "領主装備")
+          .replace(/Hero\s*Gear/gi, "英雄装備")
+          .replace(/Gold\s*Key\s*Pool/gi, "黄金の鍵プール")
+          .replace(/Gold\s*Key/gi, "黄金の鍵")
+          .replace(/Infusion/gi, "注入強化")
+          .replace(/Research/gi, "研究")
+          .replace(/Masters?/gi, "マスター")
+          .replace(/Heroes?/gi, "英雄")
+          .replace(/Pets?/gi, "ペット")
+          .replace(/Troops?/gi, "兵士")
+          .replace(/Unlocks?/gi, "解禁")
+          .replace(/Addition/gi, "追加")
+          .trim();
+
+        let cat = "event";
+        if (/英雄|Hero|Roulette|ルーレット|Gold\s*Key|黄金の鍵/i.test(cleaned)) cat = "hero";
+        else if (/ペット|Pet/i.test(cleaned)) cat = "pet";
+        else if (/黄金|Truegold|TG|学院|Academy|研究|Research|装備|Gear|マスター|Master|兵士|T11|施設/i.test(cleaned)) cat = "building";
+
+        return {
+          titleJa: ja,
+          cat,
+          desc: "元サイトから取り込んだスケジュール項目"
+        };
+      }
+
       function parsePastedTextLocally(rawText, serverId) {
-        const lines = String(rawText || "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+        const today = getTodayYmd();
+        const lines = String(rawText || "")
+          .replace(/\r/g, "")
+          .split("\n")
+          .map((l) => l.replace(/\t+/g, " ").replace(/\s{2,}/g, " ").trim())
+          .filter(Boolean);
+
         let openedDate = currentData?.openedDate || estimateOpenedDateForServer(serverId);
-        // 開設日検出（MM/DD/YYYY or YYYY-MM-DD or YYYY/MM/DD）
-        for (const l of lines) {
-          if (/open|launch|start|開設/i.test(l)) {
-            const mIso = l.match(/(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})/);
-            const mUs = l.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/);
-            if (mIso) {
-              openedDate = `${mIso[1]}-${String(mIso[2]).padStart(2, "0")}-${String(mIso[3]).padStart(2, "0")}`;
+        let foundExplicitOpenDate = false;
+        let openedDateLineIdx = -1;
+
+        // 1) 開設日・サーバー経過日数の検出（ラベルと値が別行になる新カードUIにも対応）
+        for (let i = 0; i < lines.length; i++) {
+          const pair = `${lines[i]} ${lines[i + 1] || ""}`;
+          if (/(?:open(?:ed)?|launch(?:ed)?|created|start(?:ed)?|開設)/i.test(lines[i])) {
+            const dSame = extractDateFromLine(lines[i]);
+            const dNext = dSame ? "" : extractDateFromLine(lines[i + 1] || "");
+            if (dSame || dNext) {
+              openedDate = dSame || dNext;
+              foundExplicitOpenDate = true;
+              openedDateLineIdx = dSame ? i : (i + 1);
               break;
-            } else if (mUs) {
-              openedDate = `${mUs[3]}-${String(mUs[1]).padStart(2, "0")}-${String(mUs[2]).padStart(2, "0")}`;
-              break;
+            }
+          }
+          if (!foundExplicitOpenDate && /(?:kingdom\s*age|server\s*age|current\s*age|経過日数|王国年齢)/i.test(lines[i])) {
+            const ageM = pair.match(/(\d{1,4})\s*(?:days?|日)/i);
+            if (ageM) {
+              const calc = addDaysToYmd(today, -Number(ageM[1]));
+              if (calc) openedDate = calc;
             }
           }
         }
 
+        // 2) セクション見出し日付（日付が先に来る新カードUI）＆ 行内/直後日付（旧UI）の両対応スキャン
         const milestones = [];
-        const seenTitles = new Set();
+        const seenKeys = new Set();
+        let sectionDate = "";
+        let sectionDay = null;
+
         for (let i = 0; i < lines.length; i++) {
-          const chunk = [lines[i], lines[i + 1] || "", lines[i + 2] || ""].join(" ");
-          const hit = translateEnMilestoneLocal(lines[i]);
-          if (!hit || seenTitles.has(hit.titleJa)) continue;
+          if (i === openedDateLineIdx) continue;
+          const line = lines[i];
+          if (isTimelineNoiseLine(line)) continue;
 
-          let dayNum = null;
-          let fixedDate = "";
-          const dayM = chunk.match(/\bDay\s*(\d{1,4})\b/i);
-          if (dayM) dayNum = Number(dayM[1]);
-          const isoM = chunk.match(/(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})/);
-          const usM = chunk.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/);
-          if (isoM) {
-            fixedDate = `${isoM[1]}-${String(isoM[2]).padStart(2, "0")}-${String(isoM[3]).padStart(2, "0")}`;
-          } else if (usM) {
-            fixedDate = `${usM[3]}-${String(usM[1]).padStart(2, "0")}-${String(usM[2]).padStart(2, "0")}`;
+          const lineDate = extractDateFromLine(line);
+          const lineDayObj = extractDayOrRelativeFromLine(line, today);
+          const remainder = stripDateAndDayTokens(line);
+
+          // 日付/Dayだけの見出し行（例: "February 1, 2027" や "Day 276 • Feb 1, 2027"）
+          if ((lineDate || lineDayObj.dayNum !== null || lineDayObj.relDate) && (!remainder || isTimelineNoiseLine(remainder) || remainder.length <= 3)) {
+            if (lineDate) sectionDate = lineDate;
+            else if (lineDayObj.relDate) sectionDate = lineDayObj.relDate;
+            if (lineDayObj.dayNum !== null) sectionDay = lineDayObj.dayNum;
+            else if (lineDate) sectionDay = diffDaysYmd(openedDate, lineDate);
+            continue;
           }
-          if (dayNum === null && !fixedDate) continue;
 
-          seenTitles.add(hit.titleJa);
-          milestones.push({
-            day: dayNum !== null ? dayNum : diffDaysYmd(openedDate, fixedDate),
-            fixedDate,
-            cat: hit.cat,
-            titleJa: hit.titleJa,
-            titleEn: lines[i].slice(0, 60),
-            desc: hit.desc,
-            prep: ""
+          // 同じ行・直後1〜2行から日付/Dayを探す（ただし次行が別マイルストーンなら止め）
+          let itemDate = lineDate || lineDayObj.relDate || "";
+          let itemDay = lineDayObj.dayNum;
+          let hasOwnDateOrDay = Boolean(itemDate || itemDay !== null);
+
+          for (let look = 1; look <= 2 && i + look < lines.length; look++) {
+            const nextL = lines[i + look];
+            if (translateMilestoneLineLocal(nextL)) break;
+            const nd = extractDateFromLine(nextL);
+            const ndo = extractDayOrRelativeFromLine(nextL, today);
+            if (!itemDate && (nd || ndo.relDate)) { itemDate = nd || ndo.relDate; hasOwnDateOrDay = true; }
+            if (itemDay === null && ndo.dayNum !== null) { itemDay = ndo.dayNum; hasOwnDateOrDay = true; }
+          }
+
+          // 説明文っぽい長文は、行自体に日付が無ければ誤認識防止のためスキップ
+          if (!hasOwnDateOrDay && isLikelyDescriptionSentence(line)) continue;
+
+          // マイルストーン判定（まず既知辞書、なければ日付付き行・見出し配下の未知マイルストーンも救済）
+          let hits = translateMilestoneLineLocal(line);
+          let isDictHit = Boolean(hits);
+
+          // 行内/直後に日付が無ければ、直前の日付ヘッダー（セクション日付）を引き継ぐ
+          if (!itemDate && sectionDate) itemDate = sectionDate;
+          if (itemDay === null && sectionDay !== null) itemDay = sectionDay;
+
+          if (!itemDate && itemDay === null) continue;
+
+          if (!hits) {
+            const fb = fallbackTranslateMilestone(line, hasOwnDateOrDay);
+            if (!fb) continue;
+            hits = [fb];
+          }
+
+          // もしこの行自体に新しい日付があれば以降の同セクション項目にも引き継ぐ
+          if (lineDate) {
+            sectionDate = lineDate;
+            sectionDay = itemDay !== null ? itemDay : diffDaysYmd(openedDate, lineDate);
+          }
+
+          const finalDay = itemDay !== null ? itemDay : diffDaysYmd(openedDate, itemDate);
+          const finalDate = itemDate || "";
+
+          hits.forEach((hit) => {
+            const dedupKey = `${hit.titleJa}|${finalDate || finalDay}`;
+            if (seenKeys.has(dedupKey)) return;
+            // 同じタイトルが「次のマイルストーン」要約と本編の両方に出て日付が同じ/近い場合の重複も防ぐ
+            const dupSameTitle = milestones.find((m) => m.titleJa === hit.titleJa && Math.abs((m.day || 0) - finalDay) <= 3);
+            if (dupSameTitle) return;
+
+            seenKeys.add(dedupKey);
+            milestones.push({
+              day: finalDay,
+              fixedDate: finalDate,
+              cat: hit.cat,
+              titleJa: hit.titleJa,
+              titleEn: isDictHit ? remainder.slice(0, 70) || line.slice(0, 70) : line.slice(0, 70),
+              desc: hit.desc,
+              prep: ""
+            });
           });
         }
 
         return { serverId: String(serverId), openedDate, milestones };
       }
 
-      function normalizeParsedTimeline(parsed, serverId, sourceLabel) {
+      function mergeMilestonesWithCurrent(existingList, incomingList, openedDate) {
+        const merged = (existingList || []).map((m) => ({ ...m }));
+        (incomingList || []).forEach((inc) => {
+          const incDate = resolveMilestoneDate(inc, openedDate);
+          const incDay = resolveMilestoneDay(inc, openedDate);
+          const matchIdx = merged.findIndex((ex) => {
+            if (ex.titleJa === inc.titleJa) return true;
+            if (inc.titleEn && ex.titleEn && ex.titleEn.toLowerCase() === inc.titleEn.toLowerCase()) return true;
+            // 同じカテゴリ＆同世代（第5世代等）なら日付更新とみなす
+            const g1 = ex.titleJa.match(/第(\d+)世代(英雄|ペット)/);
+            const g2 = inc.titleJa.match(/第(\d+)世代(英雄|ペット)/);
+            if (g1 && g2 && g1[1] === g2[1] && g1[2] === g2[2]) return true;
+            // 同じ日付＆同じカテゴリで部分一致
+            const exDate = resolveMilestoneDate(ex, openedDate);
+            if (exDate && incDate && exDate === incDate && ex.cat === inc.cat && Math.abs(resolveMilestoneDay(ex, openedDate) - incDay) <= 1) {
+              if (ex.titleJa.includes(inc.titleJa.slice(0, 6)) || inc.titleJa.includes(ex.titleJa.slice(0, 6))) return true;
+            }
+            return false;
+          });
+          if (matchIdx >= 0) {
+            merged[matchIdx] = {
+              ...merged[matchIdx],
+              day: inc.day,
+              fixedDate: inc.fixedDate || merged[matchIdx].fixedDate || "",
+              titleJa: inc.titleJa || merged[matchIdx].titleJa,
+              titleEn: inc.titleEn || merged[matchIdx].titleEn,
+              desc: inc.desc && inc.desc !== "元サイトから取り込んだスケジュール項目" ? inc.desc : (merged[matchIdx].desc || inc.desc),
+              prep: inc.prep || merged[matchIdx].prep || ""
+            };
+          } else {
+            merged.push(inc);
+          }
+        });
+        return merged;
+      }
+
+      function normalizeParsedTimeline(parsed, serverId, sourceLabel, opts) {
+        const minCount = (opts && typeof opts.minCount === "number") ? opts.minCount : 1;
+        const mergeExisting = Boolean(opts && opts.mergeExisting);
+
         const opened = parseYmdToUtcMs(parsed?.openedDate) !== null
           ? parsed.openedDate
           : (currentData?.openedDate || estimateOpenedDateForServer(serverId));
@@ -1621,16 +2151,22 @@
           })
           .filter(Boolean);
 
-        if (cleaned.length < 3) {
-          throw new Error("マイルストーンを十分に取得できませんでした。元サイトをコピーして「📋 テキスト貼付でAI翻訳」をお試しください。");
+        if (cleaned.length < minCount) {
+          throw new Error("マイルストーンを十分に読み取れませんでした。元サイトを全選択コピーして貼り付けるか、スクショ画像をお試しください。");
         }
+
+        const finalMilestones = mergeExisting && currentData && Array.isArray(currentData.milestones)
+          ? mergeMilestonesWithCurrent(currentData.milestones, cleaned, opened)
+          : cleaned;
 
         return {
           serverId: String(serverId),
           openedDate: opened,
           sourceLabel,
           updatedAt: Date.now(),
-          milestones: cleaned
+          isBaseline: false,
+          schemaVersion: BASELINE_SCHEMA_VERSION,
+          milestones: finalMilestones
         };
       }
 
@@ -1654,18 +2190,40 @@
           const { parsed, modelUsed } = await callGeminiTimeline(apiKey, prompt, true, (st) => {
             showFetchStatus(`🌐 #${sid} サーバー：${st}`, "");
           });
-          currentData = normalizeParsedTimeline(parsed, sid, `🤖 kingshot.net 最新取得（${modelUsed}）`);
+          currentData = normalizeParsedTimeline(parsed, sid, `🤖 kingshot.net 最新取得（${modelUsed}）`, { minCount: 2 });
           saveCurrentToLocal();
           renderTimeline();
           const noteMsg = parsed?.note ? `｜${parsed.note}` : "";
           showFetchStatus(`✅ #${sid} サーバーの最新タイムライン（${currentData.milestones.length}件）を取得＆日本語化しました！${noteMsg}（同盟全員へ反映するには下の「☁️ 同盟全員へ配信」を押してください）`, "ok");
           RBNSuite.showToast(`✅ #${sid} の最新タイムライン（${currentData.milestones.length}件）を取得しました！`, "ok", 3200);
         } catch (err) {
-          showFetchStatus(`⚠️ ワンクリック取得エラー：${err?.message || err}（うまく取れない場合は「🌐 元サイト」を開いて全選択コピー →「📋 テキスト貼付でAI翻訳」をご利用ください）`, "err");
-          RBNSuite.showToast("⚠️ 取得に失敗しました（テキスト貼付をお試しください）", "error", 3200);
+          showFetchStatus(`⚠️ ワンクリック取得エラー：${err?.message || err}（Gemini無料枠のURL読込制限やサイト構造変更時は、「🌐 元サイト」を開いて全選択コピー →「📋 テキスト貼付 / 📷 スクショ取込」から【⚡ API不要ですぐ取り込む】または【📷 スクショ読込】をご利用ください）`, "err");
+          RBNSuite.showToast("⚠️ 取得に失敗しました（テキスト貼付・スクショ取込をお試しください）", "error", 3400);
         } finally {
           isFetchingAi = false;
           fetchUrlBtn.disabled = false;
+        }
+      }
+
+      function parsePastedTimelineTextLocalOnly() {
+        if (isFetchingAi) return;
+        const raw = pasteRawTextarea.value.trim();
+        pasteErrMsg.textContent = "";
+        if (raw.length < 10) {
+          pasteErrMsg.textContent = "元サイトのテキストを貼り付けてください。";
+          return;
+        }
+        try {
+          const mergeExisting = Boolean(mergeTextImportChk && mergeTextImportChk.checked);
+          const localParsed = parsePastedTextLocally(raw, currentServerId);
+          currentData = normalizeParsedTimeline(localParsed, currentServerId, "📋 テキスト貼付（内蔵辞書・API不要変換）", { minCount: 1, mergeExisting });
+          saveCurrentToLocal();
+          renderTimeline();
+          pasteImportModal.classList.remove("open");
+          showFetchStatus(`✅ API不要の内蔵辞書で #${currentServerId} の予定（${localParsed.milestones.length}件検出 → 合計${currentData.milestones.length}件）を取り込みました！（全員へ反映するには「☁️ 同盟全員へ配信」）`, "ok");
+          RBNSuite.showToast(`✅ ${localParsed.milestones.length}件の予定を取り込みました！`, "ok", 3000);
+        } catch (err) {
+          pasteErrMsg.textContent = `エラー：${err?.message || err}`;
         }
       }
 
@@ -1674,54 +2232,145 @@
         const apiKey = getEffectiveApiKey();
         const raw = pasteRawTextarea.value.trim();
         pasteErrMsg.textContent = "";
-        if (raw.length < 20) {
+        if (raw.length < 10) {
           pasteErrMsg.textContent = "元サイトのテキストを貼り付けてください。";
           return;
         }
+        const mergeExisting = Boolean(mergeTextImportChk && mergeTextImportChk.checked);
         isFetchingAi = true;
         runPasteParseBtn.disabled = true;
+        if (runLocalPasteBtn) runLocalPasteBtn.disabled = true;
         runPasteParseBtn.textContent = "🤖 解析＆翻訳中...";
         try {
           if (apiKey) {
             try {
               const prompt = buildTranslationPromptForPastedText(currentServerId, raw);
               const { parsed, modelUsed } = await callGeminiTimeline(apiKey, prompt, false);
-              currentData = normalizeParsedTimeline(parsed, currentServerId, `📋 テキスト貼付AI翻訳（${modelUsed}）`);
+              currentData = normalizeParsedTimeline(parsed, currentServerId, `📋 テキスト貼付AI翻訳（${modelUsed}）`, { minCount: 1, mergeExisting });
               saveCurrentToLocal();
               renderTimeline();
               pasteImportModal.classList.remove("open");
-              showFetchStatus(`✅ 貼り付けテキストから #${currentServerId} のタイムライン（${currentData.milestones.length}件）を日本語化しました！`, "ok");
+              showFetchStatus(`✅ 貼り付けテキストから #${currentServerId} のタイムライン（合計${currentData.milestones.length}件）を日本語化しました！`, "ok");
               RBNSuite.showToast(`✅ ${currentData.milestones.length}件の予定を日本語化しました！`, "ok");
               return;
             } catch (aiErr) {
               // AI無料枠超過時はローカル内蔵辞書パーサーへ自動フォールバック！
               const localParsed = parsePastedTextLocally(raw, currentServerId);
-              if (localParsed.milestones.length >= 3) {
-                currentData = normalizeParsedTimeline(localParsed, currentServerId, "📋 テキスト貼付（内蔵辞書・API不要変換）");
+              if (localParsed.milestones.length >= 1) {
+                currentData = normalizeParsedTimeline(localParsed, currentServerId, "📋 テキスト貼付（内蔵辞書・API不要変換）", { minCount: 1, mergeExisting });
                 saveCurrentToLocal();
                 renderTimeline();
                 pasteImportModal.classList.remove("open");
-                showFetchStatus(`✅ AI制限中のため内蔵日本語辞書で #${currentServerId} の予定（${currentData.milestones.length}件）を取り込みました！`, "ok");
-                RBNSuite.showToast(`✅ 内蔵辞書で${currentData.milestones.length}件を取り込みました！`, "ok");
+                showFetchStatus(`✅ AI制限中のため内蔵日本語辞書で #${currentServerId} の予定（${localParsed.milestones.length}件検出 → 合計${currentData.milestones.length}件）を取り込みました！`, "ok");
+                RBNSuite.showToast(`✅ 内蔵辞書で${localParsed.milestones.length}件を取り込みました！`, "ok");
                 return;
               }
               throw aiErr;
             }
           } else {
             const localParsed = parsePastedTextLocally(raw, currentServerId);
-            currentData = normalizeParsedTimeline(localParsed, currentServerId, "📋 テキスト貼付（内蔵辞書・API不要変換）");
+            currentData = normalizeParsedTimeline(localParsed, currentServerId, "📋 テキスト貼付（内蔵辞書・API不要変換）", { minCount: 1, mergeExisting });
             saveCurrentToLocal();
             renderTimeline();
             pasteImportModal.classList.remove("open");
-            showFetchStatus(`✅ 内蔵日本語辞書で #${currentServerId} の予定（${currentData.milestones.length}件）を取り込みました！`, "ok");
-            RBNSuite.showToast(`✅ 内蔵辞書で${currentData.milestones.length}件を取り込みました！`, "ok");
+            showFetchStatus(`✅ 内蔵日本語辞書で #${currentServerId} の予定（${localParsed.milestones.length}件検出 → 合計${currentData.milestones.length}件）を取り込みました！`, "ok");
+            RBNSuite.showToast(`✅ 内蔵辞書で${localParsed.milestones.length}件を取り込みました！`, "ok");
           }
         } catch (err) {
           pasteErrMsg.textContent = `エラー：${err?.message || err}`;
         } finally {
           isFetchingAi = false;
           runPasteParseBtn.disabled = false;
-          runPasteParseBtn.textContent = "🤖 AIで日本語タイムラインへ変換";
+          if (runLocalPasteBtn) runLocalPasteBtn.disabled = false;
+          runPasteParseBtn.textContent = "🤖 AIで高精度に日本語化";
+        }
+      }
+
+      // ==================== スクショ画像AI読込 ====================
+      function renderShotThumbs() {
+        if (!shotThumbs) return;
+        shotThumbs.innerHTML = "";
+        uploadedShotItems.forEach((item) => {
+          const wrap = document.createElement("div");
+          wrap.className = "shot-thumb-item";
+          const img = document.createElement("img");
+          img.src = item.dataUrl;
+          img.alt = "screenshot";
+          const del = document.createElement("button");
+          del.type = "button";
+          del.className = "shot-thumb-del";
+          del.textContent = "×";
+          del.title = "この画像を削除";
+          del.addEventListener("click", () => {
+            uploadedShotItems = uploadedShotItems.filter((x) => x.id !== item.id);
+            renderShotThumbs();
+          });
+          wrap.append(img, del);
+          shotThumbs.appendChild(wrap);
+        });
+      }
+
+      function addShotFiles(fileList) {
+        const files = Array.from(fileList || []).filter((f) => f && /^image\//i.test(f.type));
+        if (files.length === 0) return;
+        shotErrMsg.textContent = "";
+        files.slice(0, 6 - uploadedShotItems.length).forEach((file) => {
+          const reader = new FileReader();
+          reader.onload = () => {
+            const dataUrl = String(reader.result || "");
+            const comma = dataUrl.indexOf(",");
+            if (comma < 0) return;
+            uploadedShotItems.push({
+              id: `shot_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+              mimeType: file.type || "image/png",
+              base64: dataUrl.slice(comma + 1),
+              dataUrl
+            });
+            renderShotThumbs();
+          };
+          reader.readAsDataURL(file);
+        });
+      }
+
+      async function parseScreenshotTimeline() {
+        if (isFetchingAi) return;
+        const apiKey = getEffectiveApiKey();
+        shotErrMsg.textContent = "";
+        if (!apiKey) {
+          shotErrMsg.textContent = "スクショ読込にはGemini APIキーが必要です（⚙️設定から登録するか、API不要の「📋 テキスト貼付」をご利用ください）。";
+          return;
+        }
+        if (uploadedShotItems.length === 0) {
+          shotErrMsg.textContent = "kingshot.net のタイムライン画面のスクショ画像を選択または貼り付けてください。";
+          return;
+        }
+        const mergeExisting = Boolean(mergeShotImportChk && mergeShotImportChk.checked);
+        isFetchingAi = true;
+        runShotParseBtn.disabled = true;
+        runShotParseBtn.textContent = "📷 画像をAI解析中...";
+        try {
+          const parts = [{ text: buildTranslationPromptForScreenshots(currentServerId) }];
+          uploadedShotItems.forEach((it) => {
+            parts.push({ inline_data: { mime_type: it.mimeType, data: it.base64 } });
+          });
+          const { parsed, modelUsed } = await callGeminiTimelineWithParts(apiKey, parts, false, (st) => {
+            runShotParseBtn.textContent = `📷 ${st}`;
+          });
+          const extractedCount = Array.isArray(parsed?.milestones) ? parsed.milestones.length : 0;
+          currentData = normalizeParsedTimeline(parsed, currentServerId, `📷 スクショAI読込（${modelUsed}）`, { minCount: 1, mergeExisting });
+          saveCurrentToLocal();
+          renderTimeline();
+          uploadedShotItems = [];
+          renderShotThumbs();
+          pasteImportModal.classList.remove("open");
+          showFetchStatus(`✅ スクショ画像から #${currentServerId} の予定（${extractedCount}件検出 → 合計${currentData.milestones.length}件）を日本語化しました！（全員へ反映するには「☁️ 同盟全員へ配信」）`, "ok");
+          RBNSuite.showToast(`✅ スクショから${extractedCount}件の予定を取り込みました！`, "ok", 3200);
+        } catch (err) {
+          shotErrMsg.textContent = `エラー：${err?.message || err}`;
+        } finally {
+          isFetchingAi = false;
+          runShotParseBtn.disabled = false;
+          runShotParseBtn.textContent = "📷 スクショからAI日本語化";
         }
       }
 
@@ -1799,10 +2448,12 @@
         const sid = String(rawSid || "2011").replace(/[^\d]/g, "") || "2011";
         currentServerId = sid;
         const allLocal = loadAllLocalTimelines();
-        if (allLocal[sid] && Array.isArray(allLocal[sid].milestones) && allLocal[sid].milestones.length > 0) {
-          currentData = allLocal[sid];
+        const saved = allLocal[sid];
+        const needsBaselineUpgrade = saved && (!saved.updatedAt || (saved.isBaseline && (saved.schemaVersion || 0) < BASELINE_SCHEMA_VERSION));
+        if (saved && Array.isArray(saved.milestones) && saved.milestones.length > 0 && !needsBaselineUpgrade) {
+          currentData = saved;
         } else {
-          currentData = createBaselineData(sid);
+          currentData = createBaselineData(sid, saved?.openedDate);
         }
         saveCurrentToLocal();
         showFetchStatus("", "");
@@ -1907,15 +2558,67 @@
         }
       });
 
+      function switchImportTab(mode) {
+        const isShot = mode === "shot";
+        if (tabPasteTextBtn) {
+          tabPasteTextBtn.classList.toggle("active", !isShot);
+          tabPasteTextBtn.setAttribute("aria-selected", String(!isShot));
+        }
+        if (tabPasteShotBtn) {
+          tabPasteShotBtn.classList.toggle("active", isShot);
+          tabPasteShotBtn.setAttribute("aria-selected", String(isShot));
+        }
+        if (pasteTextPane) pasteTextPane.classList.toggle("active", !isShot);
+        if (pasteShotPane) pasteShotPane.classList.toggle("active", isShot);
+      }
+
       fetchUrlBtn.addEventListener("click", fetchLatestFromKingshotNet);
       openPasteModalBtn.addEventListener("click", () => {
         pasteErrMsg.textContent = "";
+        if (shotErrMsg) shotErrMsg.textContent = "";
         pasteRawTextarea.value = "";
+        switchImportTab("text");
         pasteImportModal.classList.add("open");
       });
+      if (tabPasteTextBtn) tabPasteTextBtn.addEventListener("click", () => switchImportTab("text"));
+      if (tabPasteShotBtn) tabPasteShotBtn.addEventListener("click", () => switchImportTab("shot"));
       document.getElementById("closePasteModalBtn").addEventListener("click", () => pasteImportModal.classList.remove("open"));
       document.getElementById("cancelPasteBtn").addEventListener("click", () => pasteImportModal.classList.remove("open"));
+      const cancelShotBtn = document.getElementById("cancelShotBtn");
+      if (cancelShotBtn) cancelShotBtn.addEventListener("click", () => pasteImportModal.classList.remove("open"));
+      if (runLocalPasteBtn) runLocalPasteBtn.addEventListener("click", parsePastedTimelineTextLocalOnly);
       runPasteParseBtn.addEventListener("click", parsePastedTimelineText);
+      if (runShotParseBtn) runShotParseBtn.addEventListener("click", parseScreenshotTimeline);
+
+      if (shotFileInput) {
+        shotFileInput.addEventListener("change", (e) => {
+          addShotFiles(e.target.files);
+          shotFileInput.value = "";
+        });
+      }
+      if (shotDropzone) {
+        shotDropzone.addEventListener("dragover", (e) => {
+          e.preventDefault();
+          shotDropzone.classList.add("dragover");
+        });
+        shotDropzone.addEventListener("dragleave", () => shotDropzone.classList.remove("dragover"));
+        shotDropzone.addEventListener("drop", (e) => {
+          e.preventDefault();
+          shotDropzone.classList.remove("dragover");
+          if (e.dataTransfer && e.dataTransfer.files) addShotFiles(e.dataTransfer.files);
+        });
+      }
+      window.addEventListener("paste", (e) => {
+        if (!pasteImportModal.classList.contains("open")) return;
+        const items = e.clipboardData && e.clipboardData.items ? Array.from(e.clipboardData.items) : [];
+        const imgFiles = items.filter((it) => it.kind === "file" && /^image\//i.test(it.type)).map((it) => it.getAsFile()).filter(Boolean);
+        if (imgFiles.length > 0) {
+          e.preventDefault();
+          switchImportTab("shot");
+          addShotFiles(imgFiles);
+          RBNSuite.showToast(`📷 スクショを${imgFiles.length}枚追加しました`, "info", 1800);
+        }
+      });
 
       catFilterGroup.addEventListener("click", (e) => {
         const btn = e.target.closest("button[data-cat]");
@@ -1935,11 +2638,12 @@
 
       addMilestoneBtn.addEventListener("click", () => openEditMilestoneModal(null));
       resetBaselineBtn.addEventListener("click", () => {
-        if (!confirm(`#${currentServerId} のタイムラインを標準スケジュール（アルテマ準拠）へ戻しますか？`)) return;
+        if (!confirm(`#${currentServerId} のタイムラインを最新の標準スケジュール（kingshot.net 2026/12基準・全${DEFAULT_MILESTONES.length}件）へ戻しますか？`)) return;
         currentData = createBaselineData(currentServerId, currentData?.openedDate);
+        currentData.updatedAt = Date.now();
         saveCurrentToLocal();
         renderTimeline();
-        RBNSuite.showToast("🔄 標準スケジュールへ戻しました", "info");
+        RBNSuite.showToast(`🔄 最新標準スケジュール（全${currentData.milestones.length}件）へ戻しました（全員へ反映するには「☁️ 同盟全員へ配信」）`, "info", 3400);
       });
       publishCloudBtn.addEventListener("click", publishCurrentToFirebase);
 
