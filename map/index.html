@@ -1511,6 +1511,39 @@
       border: 1px solid rgba(56, 189, 248, 0.55);
       color: #bae6fd;
     }
+    .ocr-crop-preview-box {
+      display: none;
+      flex-direction: column;
+      gap: 8px;
+      background: var(--bg);
+      border: 1px solid rgba(56, 189, 248, 0.55);
+      border-radius: 10px;
+      padding: 10px;
+    }
+    .ocr-crop-preview-box.open {
+      display: flex;
+    }
+    .ocr-crop-preview-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      font-size: 11.5px;
+    }
+    .ocr-crop-preview-canvas-wrap {
+      max-height: 300px;
+      overflow: auto;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #020617;
+      text-align: center;
+    }
+    .ocr-crop-preview-canvas-wrap canvas {
+      max-width: 100%;
+      height: auto;
+      display: inline-block;
+    }
     @media (max-width: 680px) {
       .ocr-row-main {
         grid-template-columns: 36px 1fr;
@@ -1867,11 +1900,30 @@
             <button type="button" class="roster-filter-pill" data-ocr-filter="matched">✅ 継続のみ</button>
           </div>
           <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
-            <span style="font-size:11px; color:var(--muted);">全アイコン位置:</span>
-            <button id="ocrNudgeAllUpBtn" type="button" style="padding:3px 7px; font-size:11px;" title="全行の切り抜き位置を少し上へずらす">▲上</button>
-            <button id="ocrNudgeAllDownBtn" type="button" style="padding:3px 7px; font-size:11px;" title="全行の切り抜き位置を少し下へずらす">▼下</button>
+            <button id="ocrToggleCropPreviewBtn" type="button" style="padding:4px 8px; font-size:11.5px;" title="元スクショ上の切り抜き枠を目視確認・一括微調整">🎯 枠プレビュー＆微調整</button>
             <button id="ocrAddManualRowBtn" type="button" style="padding:4px 8px; font-size:11.5px;">＋ 行を手動追加</button>
             <button id="ocrReMatchBtn" type="button" style="padding:4px 8px; font-size:11.5px;" title="名前を修正した後に既存名簿と再照合します">🔄 名前を再照合</button>
+          </div>
+        </div>
+
+        <div id="ocrCropPreviewBox" class="ocr-crop-preview-box">
+          <div class="ocr-crop-preview-controls">
+            <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+              <strong style="color:#7dd3fc;">🎯 切り抜き枠プレビュー</strong>
+              <select id="ocrCropPreviewImgSel" style="padding:3px 6px; font-size:11.5px;"></select>
+            </div>
+            <div style="display:flex; align-items:center; gap:4px; flex-wrap:wrap;">
+              <span style="color:var(--muted);">一括調整:</span>
+              <button id="ocrNudgeAllUpBtn" type="button" style="padding:3px 7px; font-size:11px;">▲上</button>
+              <button id="ocrNudgeAllDownBtn" type="button" style="padding:3px 7px; font-size:11px;">▼下</button>
+              <button id="ocrNudgeAllLeftBtn" type="button" style="padding:3px 7px; font-size:11px;">◀左</button>
+              <button id="ocrNudgeAllRightBtn" type="button" style="padding:3px 7px; font-size:11px;">▶右</button>
+              <button id="ocrSizeAllUpBtn" type="button" style="padding:3px 7px; font-size:11px;">＋枠大</button>
+              <button id="ocrSizeAllDownBtn" type="button" style="padding:3px 7px; font-size:11px;">－枠小</button>
+            </div>
+          </div>
+          <div class="ocr-crop-preview-canvas-wrap">
+            <canvas id="ocrCropPreviewCanvas"></canvas>
           </div>
         </div>
 
@@ -5307,78 +5359,179 @@
       return encodeCanvasAvatar(off);
     }
 
-    // 元画像ピクセルのエッジ（アイコン外枠の輪郭コントラスト）を走査して上下位置を1px単位で自動スナップ
-    function snapIconVerticalByPixels(img, cx, cy, side, maxShiftRatio = 0.34) {
+    // 元画像のアイコン列を「横方向テクスチャ＋背景色差」で縦走査し、本物のアイコン塊(Blob)の正確な上下端・左右端・サイズを実測検出する
+    function detectIconBlobsInColumn(img, roughCx, roughSide) {
       const imgW = img.naturalWidth || img.width;
       const imgH = img.naturalHeight || img.height;
-      const s = Math.round(side);
-      if (s < 16 || imgW < 32 || imgH < 32) return cy;
+      const s = Math.max(16, Math.round(roughSide));
+      if (imgW < 40 || imgH < 60) return { blobs: [], refinedCx: roughCx, refinedSide: roughSide };
 
-      const maxShift = Math.max(6, Math.round(s * maxShiftRatio));
-      const padX = Math.round(s * 0.15);
-      const regionX = Math.max(0, Math.floor(cx - s / 2 - padX));
-      const regionW = Math.min(imgW - regionX, Math.ceil(s + padX * 2));
-      const regionY = Math.max(0, Math.floor(cy - s / 2 - maxShift - 4));
-      const regionH = Math.min(imgH - regionY, Math.ceil(s + (maxShift + 4) * 2));
-      if (regionW < s || regionH < s + 6) return cy;
+      // 縦帯（アイコン中心の左右±0.65*side）を1回だけ取得
+      const bandHalf = Math.round(s * 0.72);
+      const bx0 = Math.max(0, Math.floor(roughCx - bandHalf));
+      const bx1 = Math.min(imgW, Math.ceil(roughCx + bandHalf));
+      const bw = bx1 - bx0;
+      if (bw < 16) return { blobs: [], refinedCx: roughCx, refinedSide: roughSide };
 
       const off = document.createElement("canvas");
-      off.width = regionW;
-      off.height = regionH;
+      off.width = bw;
+      off.height = imgH;
       const octx = off.getContext("2d", { willReadFrequently: true });
-      octx.drawImage(img, regionX, regionY, regionW, regionH, 0, 0, regionW, regionH);
+      octx.drawImage(img, bx0, 0, bw, imgH, 0, 0, bw, imgH);
       let data;
       try {
-        data = octx.getImageData(0, 0, regionW, regionH).data;
+        data = octx.getImageData(0, 0, bw, imgH).data;
       } catch (_) {
-        return cy;
+        return { blobs: [], refinedCx: roughCx, refinedSide: roughSide };
       }
 
-      const x0 = Math.max(1, Math.round((cx - s / 2) - regionX + s * 0.12));
-      const x1 = Math.min(regionW - 2, Math.round((cx + s / 2) - regionX - s * 0.12));
-      if (x1 <= x0 + 4) return cy;
+      // アイコン内側とみなす中央の横範囲（左右端の背景を除外）
+      const innerHalf = Math.max(6, Math.round(s * 0.36));
+      const centerLocalX = Math.round(roughCx - bx0);
+      const ix0 = Math.max(1, centerLocalX - innerHalf);
+      const ix1 = Math.min(bw - 3, centerLocalX + innerHalf);
+      if (ix1 <= ix0 + 4) return { blobs: [], refinedCx: roughCx, refinedSide: roughSide };
 
-      // 各行yの「水平エッジ強度（上行と下行のRGB色差合計）」を事前計算
-      const horizEdge = new Float32Array(regionH);
-      for (let y = 1; y < regionH - 1; y++) {
-        let sum = 0;
-        const rowUp = (y - 1) * regionW * 4;
-        const rowDn = (y + 1) * regionW * 4;
-        for (let x = x0; x <= x1; x += 2) {
-          const iU = rowUp + x * 4;
-          const iD = rowDn + x * 4;
-          sum += Math.abs(data[iD] - data[iU]) + Math.abs(data[iD + 1] - data[iU + 1]) + Math.abs(data[iD + 2] - data[iU + 2]);
+      // 各行yの「横方向テクスチャ強度（隣ピクセルとの色差平均）」を計算
+      // ※行カードの横仕切り線は左右に均一色なので0に近く、アイコン中身だけが高い値になる！
+      const rawTex = new Float32Array(imgH);
+      const rowAvgR = new Float32Array(imgH);
+      const rowAvgG = new Float32Array(imgH);
+      const rowAvgB = new Float32Array(imgH);
+      const sampleCount = Math.max(1, Math.floor((ix1 - ix0) / 2));
+
+      for (let y = 0; y < imgH; y++) {
+        const base = y * bw * 4;
+        let texSum = 0;
+        let sr = 0, sg = 0, sb = 0, cnt = 0;
+        for (let x = ix0; x < ix1; x += 2) {
+          const i0 = base + x * 4;
+          const i1 = base + (x + 2) * 4;
+          sr += data[i0]; sg += data[i0 + 1]; sb += data[i0 + 2];
+          texSum += Math.abs(data[i1] - data[i0]) + Math.abs(data[i1 + 1] - data[i0 + 1]) + Math.abs(data[i1 + 2] - data[i0 + 2]);
+          cnt++;
         }
-        horizEdge[y] = sum;
+        rawTex[y] = texSum / Math.max(1, cnt);
+        rowAvgR[y] = sr / Math.max(1, cnt);
+        rowAvgG[y] = sg / Math.max(1, cnt);
+        rowAvgB[y] = sb / Math.max(1, cnt);
       }
 
-      const initTopLocal = Math.round((cy - s / 2) - regionY);
-      let bestDy = 0;
-      let bestScore = -1;
+      // 静かな行（テクスチャ下位30%）の平均RGBを「UI背景色」と推定
+      const sortedTex = Array.from(rawTex).sort((a, b) => a - b);
+      const quietThresh = sortedTex[Math.floor(sortedTex.length * 0.30)] || 10;
+      const highLevel = sortedTex[Math.floor(sortedTex.length * 0.85)] || 50;
+      let bgR = 0, bgG = 0, bgB = 0, bgCnt = 0;
+      for (let y = 0; y < imgH; y++) {
+        if (rawTex[y] <= quietThresh) {
+          bgR += rowAvgR[y]; bgG += rowAvgG[y]; bgB += rowAvgB[y]; bgCnt++;
+        }
+      }
+      if (bgCnt > 0) { bgR /= bgCnt; bgG /= bgCnt; bgB /= bgCnt; }
 
-      for (let dy = -maxShift; dy <= maxShift; dy++) {
-        const topY = initTopLocal + dy;
-        const botY = topY + s;
-        if (topY < 2 || botY >= regionH - 2) continue;
+      // 総合アクティビティ = 横テクスチャ + 背景色からの距離×0.45（単色寄りのアイコンでも背景と違えば拾える）
+      const act = new Float32Array(imgH);
+      for (let y = 0; y < imgH; y++) {
+        const bgDiff = Math.abs(rowAvgR[y] - bgR) + Math.abs(rowAvgG[y] - bgG) + Math.abs(rowAvgB[y] - bgB);
+        act[y] = rawTex[y] + bgDiff * 0.45;
+      }
 
-        // 上辺＆下辺の強いエッジが両方そろっている位置を高評価（片方だけ強い誤吸着を防ぐ）
-        const eTop = Math.max(horizEdge[topY - 1], horizEdge[topY], horizEdge[topY + 1]);
-        const eBot = Math.max(horizEdge[botY - 1], horizEdge[botY], horizEdge[botY + 1]);
-        // 上辺直上・下辺直下（アイコン外側の背景帯）は相対的に静かなことが多いのでボーナス
-        const pairScore = (eTop + eBot) + Math.min(eTop, eBot) * 0.9;
-        // 元のAI予測位置からの極端な移動（隣行への飛び移り）を抑制する穏やかな重み
-        const penalty = 1 - 0.16 * Math.pow(dy / Math.max(1, maxShift), 2);
-        const total = pairScore * penalty;
-        if (total > bestScore) {
-          bestScore = total;
-          bestDy = dy;
+      // 5px移動平均で平滑化
+      const smooth = new Float32Array(imgH);
+      for (let y = 0; y < imgH; y++) {
+        let sum = 0, c = 0;
+        for (let k = -2; k <= 2; k++) {
+          const yy = y + k;
+          if (yy >= 0 && yy < imgH) { sum += act[yy]; c++; }
+        }
+        smooth[y] = sum / c;
+      }
+
+      const sortedAct = Array.from(smooth).sort((a, b) => a - b);
+      const lowAct = sortedAct[Math.floor(sortedAct.length * 0.22)] || 0;
+      const hiAct = sortedAct[Math.floor(sortedAct.length * 0.82)] || highLevel;
+      const thresh = lowAct + (hiAct - lowAct) * 0.30;
+
+      // 連続した高アクティビティ区間をBlobとして抽出（3px以下の細い谷は結合）
+      const isActive = new Uint8Array(imgH);
+      for (let y = 0; y < imgH; y++) isActive[y] = smooth[y] >= thresh ? 1 : 0;
+      // 短い穴埋め（最大4px）
+      let gapStart = -1;
+      for (let y = 0; y < imgH; y++) {
+        if (isActive[y] === 0) {
+          if (gapStart < 0) gapStart = y;
+        } else if (gapStart >= 0) {
+          if (y - gapStart <= 4 && gapStart > 0) {
+            for (let g = gapStart; g < y; g++) isActive[g] = 1;
+          }
+          gapStart = -1;
         }
       }
 
-      return cy + bestDy;
+      const minBlobH = Math.max(14, Math.round(s * 0.58));
+      const maxBlobH = Math.round(s * 1.48);
+      const blobs = [];
+      let startY = -1;
+      for (let y = 0; y <= imgH; y++) {
+        const on = y < imgH ? isActive[y] === 1 : false;
+        if (on && startY < 0) {
+          startY = y;
+        } else if (!on && startY >= 0) {
+          const h = y - startY;
+          if (h >= minBlobH && h <= maxBlobH) {
+            blobs.push({ yTop: startY, yBot: y, cy: (startY + y) / 2, h });
+          }
+          startY = -1;
+        }
+      }
+
+      // 検出されたBlob群から「真の高さ(side)」と「真の水平中心(cx)」を実測
+      let refinedSide = roughSide;
+      let refinedCx = roughCx;
+      if (blobs.length >= 2) {
+        refinedSide = computeMedian(blobs.map((b) => b.h));
+
+        // 各Blobの中央帯を使ってX軸方向の左右端（縦テクスチャ＋背景差）も実測
+        const colAct = new Float32Array(bw);
+        let rowSamples = 0;
+        blobs.forEach((b) => {
+          const y0 = Math.round(b.yTop + b.h * 0.2);
+          const y1 = Math.round(b.yBot - b.h * 0.2);
+          for (let y = y0; y <= y1; y += 2) {
+            const base = y * bw * 4;
+            for (let x = 1; x < bw - 1; x++) {
+              const i0 = base + x * 4;
+              const diffBg = Math.abs(data[i0] - bgR) + Math.abs(data[i0 + 1] - bgG) + Math.abs(data[i0 + 2] - bgB);
+              colAct[x] += diffBg;
+            }
+            rowSamples++;
+          }
+        });
+        if (rowSamples > 0) {
+          for (let x = 0; x < bw; x++) colAct[x] /= rowSamples;
+          const sCol = Array.from(colAct).sort((a, b) => a - b);
+          const cLow = sCol[Math.floor(sCol.length * 0.15)] || 0;
+          const cHi = sCol[Math.floor(sCol.length * 0.80)] || 40;
+          const cTh = cLow + (cHi - cLow) * 0.35;
+          let leftX = -1, rightX = -1;
+          for (let x = 1; x < bw - 1; x++) {
+            if (colAct[x] >= cTh) {
+              if (leftX < 0) leftX = x;
+              rightX = x;
+            }
+          }
+          const spanW = rightX - leftX;
+          if (leftX >= 0 && spanW >= refinedSide * 0.72 && spanW <= refinedSide * 1.35) {
+            refinedCx = bx0 + (leftX + rightX) / 2;
+            refinedSide = (refinedSide + spanW) / 2;
+          }
+        }
+      }
+
+      return { blobs, refinedCx, refinedSide };
     }
 
-    // 同一スクショ内の全アイコン座標に対し「中央値X/サイズ統一 ＋ 行ピッチ外れ値補正 ＋ ピクセル枠スナップ」を実行
+    // 同一スクショ内の全アイコン座標を「実測Blob直接検出 ＋ 1対1マッチング ＋ 行ピッチ補間」で精密整列
     function refineAndCropIconsForImage(imgEl, imgIdx, rawEntries) {
       const imgW = imgEl.naturalWidth || imgEl.width;
       const imgH = imgEl.naturalHeight || imgEl.height;
@@ -5395,61 +5548,79 @@
       const valid = withRect.filter((e) => e.cx !== null && e.cy !== null && e.side >= 14);
       if (valid.length === 0) return withRect;
 
-      // 1) 全行の中央値で左右位置(cx)とアイコン正方形サイズ(side)を統一（1行だけの幅/左右ブレを完全除去）
-      const medCx = computeMedian(valid.map((v) => v.cx));
-      const medSide = computeMedian(valid.map((v) => v.side));
+      const roughCx = computeMedian(valid.map((v) => v.cx));
+      const roughSide = computeMedian(valid.map((v) => v.side));
 
-      valid.forEach((v) => {
-        v.cx = medCx;
-        v.side = medSide;
-      });
+      // 1) 元画像から本物のアイコン塊(Blob)と真のX中心・サイズを直接実測！
+      const { blobs, refinedCx, refinedSide } = detectIconBlobsInColumn(imgEl, roughCx, roughSide);
+      const finalCx = refinedCx;
+      const finalSide = refinedSide;
 
-      // 2) Y位置で昇順ソートし、まず元画像ピクセル枠スナップを実行
+      // 2) AIの各行cyを、検出した本物のアイコンBlobへ距離最小の1対1マッチング（最大許容距離 = finalSide * 0.75）
       const sortedValid = [...valid].sort((a, b) => a.cy - b.cy);
-      sortedValid.forEach((v) => {
-        v.cy = snapIconVerticalByPixels(imgEl, v.cx, v.cy, v.side, 0.34);
+      const usedBlobIdx = new Set();
+      const maxMatchDist = finalSide * 0.78;
+
+      // まず全ペア距離を計算し、一番近いペアから貪欲に1対1確定（ズレが大きい行が隣を奪わない！）
+      const pairs = [];
+      sortedValid.forEach((v, vIdx) => {
+        blobs.forEach((b, bIdx) => {
+          const dist = Math.abs(v.cy - b.cy);
+          if (dist <= maxMatchDist) {
+            pairs.push({ vIdx, bIdx, dist });
+          }
+        });
+      });
+      pairs.sort((a, b) => a.dist - b.dist);
+
+      const matchedBlobOfV = new Map();
+      pairs.forEach((p) => {
+        if (matchedBlobOfV.has(p.vIdx) || usedBlobIdx.has(p.bIdx)) return;
+        matchedBlobOfV.set(p.vIdx, p.bIdx);
+        usedBlobIdx.add(p.bIdx);
       });
 
-      // 3) 3行以上あれば標準行ピッチ（隣接差の中央値）を算出し、大きく外れた行を補間＋再スナップ
-      if (sortedValid.length >= 3) {
-        const diffs = [];
-        for (let k = 0; k < sortedValid.length - 1; k++) {
-          const d = sortedValid[k + 1].cy - sortedValid[k].cy;
-          if (d > medSide * 0.9 && d < medSide * 3.5) diffs.push(d);
+      // マッチした行は本物のBlob中心へ即ロックオン！
+      // また、AI座標全体の系統的オフセット（全行まとめて下に+12pxズレていた等）を推定して未マッチ行にも適用
+      const matchedDeltas = [];
+      sortedValid.forEach((v, vIdx) => {
+        if (matchedBlobOfV.has(vIdx)) {
+          const b = blobs[matchedBlobOfV.get(vIdx)];
+          matchedDeltas.push(b.cy - v.cy);
+          v.cy = b.cy;
+          v._blobMatched = true;
         }
-        if (diffs.length >= 2) {
-          const pitch = computeMedian(diffs);
-          // 先頭行のズレ補正（1行抜けでないのにピッチから大きく外れている場合）
-          const dFirst = sortedValid[1].cy - sortedValid[0].cy;
-          if (dFirst < pitch * 1.55 && Math.abs(dFirst - pitch) > pitch * 0.16) {
-            const expectedFirst = sortedValid[1].cy - pitch;
-            sortedValid[0].cy = snapIconVerticalByPixels(imgEl, sortedValid[0].cx, expectedFirst, sortedValid[0].side, 0.14);
+        v.cx = finalCx;
+        v.side = finalSide;
+      });
+
+      // 未マッチ行があれば、全体オフセット補正＋残余Blobへの再マッチで救済
+      if (matchedDeltas.length >= 2) {
+        const sysDy = computeMedian(matchedDeltas);
+        sortedValid.forEach((v) => {
+          if (v._blobMatched) return;
+          const adjCy = v.cy + sysDy;
+          let bestB = -1, bestD = maxMatchDist;
+          blobs.forEach((b, bIdx) => {
+            if (usedBlobIdx.has(bIdx)) return;
+            const d = Math.abs(adjCy - b.cy);
+            if (d < bestD) { bestD = d; bestB = bIdx; }
+          });
+          if (bestB >= 0) {
+            usedBlobIdx.add(bestB);
+            v.cy = blobs[bestB].cy;
+            v._blobMatched = true;
+          } else {
+            v.cy = adjCy;
           }
-          // 中間行のズレ補正
-          for (let k = 1; k < sortedValid.length - 1; k++) {
-            const dPrev = sortedValid[k].cy - sortedValid[k - 1].cy;
-            const dNext = sortedValid[k + 1].cy - sortedValid[k].cy;
-            const span = sortedValid[k + 1].cy - sortedValid[k - 1].cy;
-            if (Math.abs(span - pitch * 2) <= pitch * 0.2 && (Math.abs(dPrev - pitch) > pitch * 0.16 || Math.abs(dNext - pitch) > pitch * 0.16)) {
-              const expectedCy = (sortedValid[k - 1].cy + sortedValid[k + 1].cy) / 2;
-              sortedValid[k].cy = snapIconVerticalByPixels(imgEl, sortedValid[k].cx, expectedCy, sortedValid[k].side, 0.14);
-            }
-          }
-          // 末尾行のズレ補正
-          const lastIdx = sortedValid.length - 1;
-          const dLast = sortedValid[lastIdx].cy - sortedValid[lastIdx - 1].cy;
-          if (dLast < pitch * 1.55 && Math.abs(dLast - pitch) > pitch * 0.16) {
-            const expectedLast = sortedValid[lastIdx - 1].cy + pitch;
-            sortedValid[lastIdx].cy = snapIconVerticalByPixels(imgEl, sortedValid[lastIdx].cx, expectedLast, sortedValid[lastIdx].side, 0.14);
-          }
-        }
+        });
       }
 
-      // 4) 最終切り抜き＋微調整用メタ情報付与
+      // 3) 最終切り抜き＋微調整用メタ情報付与
       withRect.forEach((v) => {
         if (v.cx !== null && v.cy !== null && v.side >= 14) {
           v.icon = cropIconByPixelCenter(imgEl, v.cx, v.cy, v.side);
-          v.cropMeta = { imgIdx, cx: v.cx, cy: v.cy, side: v.side, dyOffset: 0 };
+          v.cropMeta = { imgIdx, cx: v.cx, cy: v.cy, side: v.side, dxOffset: 0, dyOffset: 0, sizeOffset: 0 };
           v.cleanIcon = v.cy - v.side / 2 > imgH * 0.015 && v.cy + v.side / 2 < imgH * 0.985;
         }
       });
@@ -5464,8 +5635,8 @@
 
       const sliceDefs = useSplit && aspect >= 1.55
         ? [
-            { label: "上半分", sy: 0, sh: Math.round(h * 0.56) },
-            { label: "下半分", sy: Math.round(h * 0.44), sh: h - Math.round(h * 0.44) }
+            { label: "上半分", sy: 0, sh: Math.round(h * 0.60) },
+            { label: "下半分", sy: Math.round(h * 0.40), sh: h - Math.round(h * 0.40) }
           ]
         : [{ label: "全体", sy: 0, sh: h }];
 
@@ -6167,16 +6338,22 @@
               e.stopPropagation();
               row.cropMeta.dyOffset = (row.cropMeta.dyOffset || 0) + delta;
               const srcImg = ocrLoadedImages[row.cropMeta.imgIdx];
-              const nextData = cropIconByPixelCenter(srcImg, row.cropMeta.cx, row.cropMeta.cy + row.cropMeta.dyOffset, row.cropMeta.side);
+              const nextData = cropIconByPixelCenter(
+                srcImg,
+                row.cropMeta.cx + (row.cropMeta.dxOffset || 0),
+                row.cropMeta.cy + row.cropMeta.dyOffset,
+                Math.max(12, row.cropMeta.side + (row.cropMeta.sizeOffset || 0))
+              );
               if (nextData) {
                 row.newIcon = nextData;
                 row.iconMode = "new";
                 renderOcrStep2UI();
+                renderOcrCropPreviewCanvas();
               }
             });
             return nb;
           };
-          nudgeWrap.append(mkNudge("▲", -4), mkNudge("▼", 4));
+          nudgeWrap.append(mkNudge("▲", -6), mkNudge("▼", 6));
           avCol.appendChild(nudgeWrap);
         }
 
@@ -6531,6 +6708,8 @@
         buildOcrDiffModelFromParsed(dedupedList);
         renderOcrStep2UI();
         setOcrModalStep(2);
+        populateCropPreviewImageSelect();
+        renderOcrCropPreviewCanvas();
 
         RBNSuite.showToast(
           `🤖 ${dedupedList.length}名を読み取りました（延べ${totalRawRows}件から重複統合）。内容を確認してください。`,
@@ -6843,13 +7022,86 @@
       applyOcrDiffBtn.addEventListener("click", applyOcrDiffToRoster);
     }
 
-    function nudgeAllOcrIcons(deltaPx) {
+    const ocrCropPreviewBox = document.getElementById("ocrCropPreviewBox");
+    const ocrToggleCropPreviewBtn = document.getElementById("ocrToggleCropPreviewBtn");
+    const ocrCropPreviewImgSel = document.getElementById("ocrCropPreviewImgSel");
+    const ocrCropPreviewCanvas = document.getElementById("ocrCropPreviewCanvas");
+
+    function populateCropPreviewImageSelect() {
+      if (!ocrCropPreviewImgSel) return;
+      ocrCropPreviewImgSel.innerHTML = "";
+      ocrLoadedImages.forEach((_img, idx) => {
+        const opt = document.createElement("option");
+        opt.value = String(idx);
+        const fName = ocrUploadedFiles[idx]?.name || `画像 ${idx + 1}`;
+        opt.textContent = `${idx + 1}. ${fName}`;
+        ocrCropPreviewImgSel.appendChild(opt);
+      });
+    }
+
+    function renderOcrCropPreviewCanvas() {
+      if (!ocrCropPreviewBox || !ocrCropPreviewBox.classList.contains("open") || !ocrCropPreviewCanvas) return;
+      const idx = Number(ocrCropPreviewImgSel?.value || 0);
+      const img = ocrLoadedImages[idx];
+      if (!img) return;
+      const w = img.naturalWidth || img.width;
+      const h = img.naturalHeight || img.height;
+      const scale = Math.min(1, 720 / Math.max(1, w));
+      ocrCropPreviewCanvas.width = Math.round(w * scale);
+      ocrCropPreviewCanvas.height = Math.round(h * scale);
+      const pctx = ocrCropPreviewCanvas.getContext("2d");
+      pctx.clearRect(0, 0, ocrCropPreviewCanvas.width, ocrCropPreviewCanvas.height);
+      pctx.drawImage(img, 0, 0, ocrCropPreviewCanvas.width, ocrCropPreviewCanvas.height);
+
+      ocrReviewRows.forEach((row) => {
+        if (!row.cropMeta || row.cropMeta.imgIdx !== idx) return;
+        const side = Math.max(12, row.cropMeta.side + (row.cropMeta.sizeOffset || 0));
+        const cx = row.cropMeta.cx + (row.cropMeta.dxOffset || 0);
+        const cy = row.cropMeta.cy + (row.cropMeta.dyOffset || 0);
+        const rx = (cx - side / 2) * scale;
+        const ry = (cy - side / 2) * scale;
+        const rs = side * scale;
+
+        pctx.strokeStyle = "#ef4444";
+        pctx.lineWidth = 2.5;
+        pctx.strokeRect(rx, ry, rs, rs);
+        pctx.fillStyle = "rgba(15, 23, 42, 0.85)";
+        const lbl = String(row.name || "").slice(0, 12);
+        pctx.font = "bold 11px sans-serif";
+        const tw = pctx.measureText(lbl).width + 8;
+        pctx.fillRect(rx + rs + 4, ry, tw, 16);
+        pctx.fillStyle = "#fde68a";
+        pctx.fillText(lbl, rx + rs + 8, ry + 12);
+      });
+    }
+
+    if (ocrToggleCropPreviewBtn && ocrCropPreviewBox) {
+      ocrToggleCropPreviewBtn.addEventListener("click", () => {
+        const isOpen = ocrCropPreviewBox.classList.toggle("open");
+        if (isOpen) {
+          populateCropPreviewImageSelect();
+          renderOcrCropPreviewCanvas();
+        }
+      });
+    }
+    if (ocrCropPreviewImgSel) {
+      ocrCropPreviewImgSel.addEventListener("change", renderOcrCropPreviewCanvas);
+    }
+
+    function adjustAllOcrIcons(dxDelta, dyDelta, sizeDelta) {
       let updated = 0;
       ocrReviewRows.forEach((row) => {
         if (!row.cropMeta || !ocrLoadedImages[row.cropMeta.imgIdx]) return;
-        row.cropMeta.dyOffset = (row.cropMeta.dyOffset || 0) + deltaPx;
+        row.cropMeta.dxOffset = (row.cropMeta.dxOffset || 0) + dxDelta;
+        row.cropMeta.dyOffset = (row.cropMeta.dyOffset || 0) + dyDelta;
+        row.cropMeta.sizeOffset = (row.cropMeta.sizeOffset || 0) + sizeDelta;
         const srcImg = ocrLoadedImages[row.cropMeta.imgIdx];
-        const nextData = cropIconByPixelCenter(srcImg, row.cropMeta.cx, row.cropMeta.cy + row.cropMeta.dyOffset, row.cropMeta.side);
+        const nextData = cropIconByPixelCenter(
+          srcImg,
+          row.cropMeta.cx + row.cropMeta.dxOffset,
+          row.cropMeta.cy + row.cropMeta.dyOffset,
+          Math.max(12, row.cropMeta.side + row.cropMeta.sizeOffset)
+        );
         if (nextData) {
           row.newIcon = nextData;
           if (row.iconMode === "new") updated++;
@@ -6857,14 +7109,22 @@
       });
       if (updated > 0) {
         renderOcrStep2UI();
-        RBNSuite.showToast(`🖼️ 全アイコンの切り抜き位置を ${deltaPx < 0 ? "上" : "下"}へ ${Math.abs(deltaPx)}px 調整しました`, "info", 1800);
+        renderOcrCropPreviewCanvas();
       }
     }
 
     const ocrNudgeAllUpBtn = document.getElementById("ocrNudgeAllUpBtn");
     const ocrNudgeAllDownBtn = document.getElementById("ocrNudgeAllDownBtn");
-    if (ocrNudgeAllUpBtn) ocrNudgeAllUpBtn.addEventListener("click", () => nudgeAllOcrIcons(-3));
-    if (ocrNudgeAllDownBtn) ocrNudgeAllDownBtn.addEventListener("click", () => nudgeAllOcrIcons(3));
+    const ocrNudgeAllLeftBtn = document.getElementById("ocrNudgeAllLeftBtn");
+    const ocrNudgeAllRightBtn = document.getElementById("ocrNudgeAllRightBtn");
+    const ocrSizeAllUpBtn = document.getElementById("ocrSizeAllUpBtn");
+    const ocrSizeAllDownBtn = document.getElementById("ocrSizeAllDownBtn");
+    if (ocrNudgeAllUpBtn) ocrNudgeAllUpBtn.addEventListener("click", () => adjustAllOcrIcons(0, -5, 0));
+    if (ocrNudgeAllDownBtn) ocrNudgeAllDownBtn.addEventListener("click", () => adjustAllOcrIcons(0, 5, 0));
+    if (ocrNudgeAllLeftBtn) ocrNudgeAllLeftBtn.addEventListener("click", () => adjustAllOcrIcons(-5, 0, 0));
+    if (ocrNudgeAllRightBtn) ocrNudgeAllRightBtn.addEventListener("click", () => adjustAllOcrIcons(5, 0, 0));
+    if (ocrSizeAllUpBtn) ocrSizeAllUpBtn.addEventListener("click", () => adjustAllOcrIcons(0, 0, 6));
+    if (ocrSizeAllDownBtn) ocrSizeAllDownBtn.addEventListener("click", () => adjustAllOcrIcons(0, 0, -6));
 
     // 設定保存時にOCRモーダル側のAPIキー表示も同期
     if (saveSettingsModalBtn) {
