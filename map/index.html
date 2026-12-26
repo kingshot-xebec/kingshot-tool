@@ -6190,13 +6190,19 @@
         const scale = Math.min(1, maxDim / Math.max(w, sl.sh));
         const tw = Math.max(1, Math.round(w * scale));
         const th = Math.max(1, Math.round(sl.sh * scale));
+        // 上下端スレスレの行（最下行など）がAIの端パッチで取りこぼされないよう、リスト背景色の安全余白を付与
+        const padTop = Math.round(tw * 0.025);
+        const padBot = Math.round(tw * 0.038);
+        const totalTh = th + padTop + padBot;
         const off = document.createElement("canvas");
         off.width = tw;
-        off.height = th;
+        off.height = totalTh;
         const octx = off.getContext("2d");
+        octx.fillStyle = "#D2B8A2";
+        octx.fillRect(0, 0, tw, totalTh);
         octx.imageSmoothingEnabled = true;
         octx.imageSmoothingQuality = "high";
-        octx.drawImage(img, 0, sl.sy, w, sl.sh, 0, 0, tw, th);
+        octx.drawImage(img, 0, sl.sy, w, sl.sh, 0, padTop, tw, th);
         // 全Geminiモデルで100%安定かつ軽量高画質な JPEG(0.93) で送信（PNG比で転送量1/6以下・文字くっきり）
         const dataUrl = off.toDataURL("image/jpeg", 0.93);
         const mimeType = "image/jpeg";
@@ -6204,11 +6210,38 @@
           label: sl.label,
           sy: sl.sy,
           sh: sl.sh,
+          paddedSy: sl.sy - padTop / scale,
+          paddedSh: totalTh / scale,
           fullW: w,
           fullH: h,
           inlineImg: { mimeType, data: dataUrl.split(",")[1] || "" }
         };
       });
+    }
+
+    // 読み漏れが疑われる1枚の行カードだけを高解像度で切り出して救済送信用の画像を作る
+    function buildSingleCardRescueImage(img, card) {
+      const w = img.naturalWidth || img.width;
+      const h = img.naturalHeight || img.height;
+      const margin = Math.round(card.h * 0.14);
+      const sy = Math.max(0, Math.floor(card.yTop - margin));
+      const ey = Math.min(h, Math.ceil(card.yBot + margin));
+      const sh = Math.max(16, ey - sy);
+      const scale = Math.min(1, 1280 / Math.max(w, sh));
+      const tw = Math.max(1, Math.round(w * scale));
+      const th = Math.max(1, Math.round(sh * scale));
+      const pad = Math.round(tw * 0.03);
+      const off = document.createElement("canvas");
+      off.width = tw;
+      off.height = th + pad * 2;
+      const octx = off.getContext("2d");
+      octx.fillStyle = "#D2B8A2";
+      octx.fillRect(0, 0, off.width, off.height);
+      octx.imageSmoothingEnabled = true;
+      octx.imageSmoothingQuality = "high";
+      octx.drawImage(img, 0, sy, w, sh, 0, pad, tw, th);
+      const dataUrl = off.toDataURL("image/jpeg", 0.94);
+      return { mimeType: "image/jpeg", data: dataUrl.split(",")[1] || "" };
     }
 
     function openSingleAvatarPicker(memberId) {
@@ -7202,11 +7235,13 @@
               const xmin = Math.max(0, Math.min(1000, box[1]));
               const ymax = Math.max(0, Math.min(1000, box[2]));
               const xmax = Math.max(0, Math.min(1000, box[3]));
+              const mapSy = Number.isFinite(sl.paddedSy) ? sl.paddedSy : sl.sy;
+              const mapSh = Number.isFinite(sl.paddedSh) ? sl.paddedSh : sl.sh;
               pxRect = {
                 x: (xmin / 1000) * sl.fullW,
-                y: sl.sy + (ymin / 1000) * sl.sh,
+                y: mapSy + (ymin / 1000) * mapSh,
                 w: ((xmax - xmin) / 1000) * sl.fullW,
-                h: ((ymax - ymin) / 1000) * sl.sh
+                h: ((ymax - ymin) / 1000) * mapSh
               };
             }
             const marginTop = pxRect ? pxRect.y - sl.sy : 0;
@@ -7242,6 +7277,82 @@
             }
           });
         });
+
+        // 3.5) 行カード自動救済：検出カード数 > AI読取人数 の画像があれば、未読取カードだけ単体切り出しで自動リトライ！
+        const rescueTasks = [];
+        for (let imgIdx = 0; imgIdx < ocrLoadedImages.length; imgIdx++) {
+          const cardInfo = cardInfoByImgIdx[imgIdx];
+          const bucket = rawEntriesByImgIdx[imgIdx];
+          if (!cardInfo || !cardInfo.cards.length || !bucket.length) continue;
+          const fullCards = cardInfo.cards.filter((c) => !c.isClipped);
+          const missingGap = fullCards.length - bucket.length;
+          if (missingGap <= 0 || missingGap > 3) continue;
+
+          const sortedEntries = [...bucket].sort((a, b) => {
+            if (a.power > 0 && b.power > 0 && a.power !== b.power) return b.power - a.power;
+            const ay = a.pxRect ? a.pxRect.y + a.pxRect.h / 2 : Infinity;
+            const by = b.pxRect ? b.pxRect.y + b.pxRect.h / 2 : Infinity;
+            return ay - by;
+          });
+          const entryYs = sortedEntries.map((e) => (e.pxRect ? e.pxRect.y + e.pxRect.h / 2 : NaN));
+          const validCount = entryYs.filter(Number.isFinite).length;
+          if (validCount === 0) continue;
+
+          const cardYs = fullCards.map((c) => c.cy);
+          const shift = estimateBestGlobalShift(entryYs, cardYs, cardInfo.medCardHPx * 0.90);
+          const assignedIdx = new Set(matchMonotonicSubset(entryYs, cardYs, shift));
+
+          fullCards.forEach((c, cIdx) => {
+            if (!assignedIdx.has(cIdx) && rescueTasks.length < 6) {
+              rescueTasks.push({ imgIdx, card: c, cardInfo });
+            }
+          });
+        }
+
+        if (rescueTasks.length > 0) {
+          ocrProgressBox.textContent = `🔎 取りこぼし候補 ${rescueTasks.length}行 を単体アップで自動救済中...`;
+          await Promise.all(rescueTasks.map(async (task) => {
+            try {
+              const singleImg = buildSingleCardRescueImage(ocrLoadedImages[task.imgIdx], task.card);
+              const { rows } = await callGeminiVisionForRosterImage(
+                apiKey,
+                singleImg,
+                null,
+                rosterHints,
+                1
+              );
+              const bucket = rawEntriesByImgIdx[task.imgIdx];
+              (rows || []).slice(0, 1).forEach((rawRow) => {
+                const name = String(rawRow?.name ?? "").trim();
+                if (!name) return;
+                const power = parsePowerNumber(rawRow?.power);
+                const fKey = normalizeMemberNameFuzzy(name);
+                const exists = bucket.some((prev) =>
+                  normalizeMemberNameKey(prev.name) === normalizeMemberNameKey(name) ||
+                  (power >= 100000 && prev.power === power) ||
+                  (fKey && normalizeMemberNameFuzzy(prev.name) === fKey && Math.abs((prev.power || 0) - power) <= Math.max(prev.power, power, 1) * 0.05)
+                );
+                if (exists) return;
+                totalRawRows++;
+                const side = task.cardInfo.expectedSide;
+                bucket.push({
+                  name,
+                  power,
+                  pxRect: {
+                    x: task.cardInfo.expectedCx - side / 2,
+                    y: task.card.cy - side / 2,
+                    w: side,
+                    h: side
+                  },
+                  sliceCleanScore: 9999,
+                  icon: "",
+                  cleanIcon: false,
+                  cropMeta: null
+                });
+              });
+            } catch (_) {}
+          }));
+        }
 
         ocrProgressBox.textContent = `🖼️ アイコン自動整列＆枠スナップ中（${lastModelUsed}）...`;
 
