@@ -1481,6 +1481,36 @@
       gap: 8px;
       min-width: 0;
     }
+    .ocr-avatar-col {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+    }
+    .ocr-nudge-btns {
+      display: flex;
+      gap: 2px;
+    }
+    .ocr-nudge-btn {
+      padding: 1px 4px;
+      font-size: 9.5px;
+      line-height: 1.2;
+      min-width: 17px;
+      justify-content: center;
+      border-radius: 4px;
+      background: rgba(30, 41, 59, 0.9);
+      border: 1px solid var(--border);
+      color: #cbd5e1;
+    }
+    .ocr-nudge-btn:hover {
+      border-color: var(--blue);
+      color: #fff;
+    }
+    .ocr-badge.fuzzy {
+      background: rgba(56, 189, 248, 0.18);
+      border: 1px solid rgba(56, 189, 248, 0.55);
+      color: #bae6fd;
+    }
     @media (max-width: 680px) {
       .ocr-row-main {
         grid-template-columns: 36px 1fr;
@@ -1832,7 +1862,10 @@
             <button type="button" class="roster-filter-pill" data-ocr-filter="all">すべて表示</button>
             <button type="button" class="roster-filter-pill" data-ocr-filter="matched">✅ 継続のみ</button>
           </div>
-          <div style="display:flex; gap:6px; flex-wrap:wrap;">
+          <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+            <span style="font-size:11px; color:var(--muted);">全アイコン位置:</span>
+            <button id="ocrNudgeAllUpBtn" type="button" style="padding:3px 7px; font-size:11px;" title="全行の切り抜き位置を少し上へずらす">▲上</button>
+            <button id="ocrNudgeAllDownBtn" type="button" style="padding:3px 7px; font-size:11px;" title="全行の切り抜き位置を少し下へずらす">▼下</button>
             <button id="ocrAddManualRowBtn" type="button" style="padding:4px 8px; font-size:11.5px;">＋ 行を手動追加</button>
             <button id="ocrReMatchBtn" type="button" style="padding:4px 8px; font-size:11.5px;" title="名前を修正した後に既存名簿と再照合します">🔄 名前を再照合</button>
           </div>
@@ -5156,6 +5189,7 @@
     let ocrMissingActionByOldId = {};
     let ocrActiveFilter = "attention";
     let ocrRowSeq = 1;
+    let ocrLoadedImages = []; // 解析時の元画像(Image)を保持（STEP2上下微調整の再クロップ用）
 
     function normalizeMemberNameKey(name) {
       return String(name || "")
@@ -5163,6 +5197,52 @@
         .replace(/\s+/g, " ")
         .trim()
         .toLowerCase();
+    }
+
+    // 濁点・半濁点（ぽ/ぼ/ほ）・小書き文字（ゃ/や・っ/つ）・カタカナ/ひらがな差を吸収したあいまい比較キー
+    function normalizeMemberNameFuzzy(name) {
+      const smallMap = {
+        "ぁ": "あ", "ぃ": "い", "ぅ": "う", "ぇ": "え", "ぉ": "お",
+        "ゃ": "や", "ゅ": "ゆ", "ょ": "よ", "っ": "つ", "ゎ": "わ"
+      };
+      return String(name || "")
+        .normalize("NFKC")
+        .replace(/[\u30A1-\u30F6]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0x60))
+        .normalize("NFD")
+        .replace(/[\u3099\u309A]/g, "")
+        .normalize("NFC")
+        .replace(/[ぁぃぅぇぉゃゅょっゎ]/g, (ch) => smallMap[ch] || ch)
+        .replace(/[ー－―‐−-]/g, "-")
+        .replace(/\s+/g, "")
+        .trim()
+        .toLowerCase();
+    }
+
+    function calcLevenshtein(a, b) {
+      const s = String(a || "");
+      const t = String(b || "");
+      const m = s.length, n = t.length;
+      if (m === 0) return n;
+      if (n === 0) return m;
+      const dp = Array.from({ length: n + 1 }, (_, j) => j);
+      for (let i = 1; i <= m; i++) {
+        let prev = dp[0];
+        dp[0] = i;
+        for (let j = 1; j <= n; j++) {
+          const temp = dp[j];
+          const cost = s[i - 1] === t[j - 1] ? 0 : 1;
+          dp[j] = Math.min(dp[j] + 1, dp[j - 1] + 1, prev + cost);
+          prev = temp;
+        }
+      }
+      return dp[n];
+    }
+
+    function computeMedian(nums) {
+      if (!nums || nums.length === 0) return 0;
+      const sorted = [...nums].sort((a, b) => a - b);
+      const mid = Math.floor(sorted.length / 2);
+      return sorted.length % 2 === 0 ? (sorted[mid - 1] + sorted[mid]) / 2 : sorted[mid];
     }
 
     function encodeCanvasAvatar(canvasEl) {
@@ -5204,31 +5284,14 @@
       return encodeCanvasAvatar(off);
     }
 
-    function cropIconFromImage(img, iconBox) {
-      if (!img || !Array.isArray(iconBox) || iconBox.length !== 4) return "";
-      const [rawYmin, rawXmin, rawYmax, rawXmax] = iconBox.map((n) => Number(n));
-      if (![rawYmin, rawXmin, rawYmax, rawXmax].every((n) => Number.isFinite(n))) return "";
-      const ymin = Math.max(0, Math.min(1000, rawYmin));
-      const xmin = Math.max(0, Math.min(1000, rawXmin));
-      const ymax = Math.max(0, Math.min(1000, rawYmax));
-      const xmax = Math.max(0, Math.min(1000, rawXmax));
-      if (ymax - ymin < 8 || xmax - xmin < 8) return "";
-
+    function cropIconByPixelCenter(img, cx, cy, side) {
+      if (!img || !Number.isFinite(cx) || !Number.isFinite(cy) || !Number.isFinite(side) || side < 8) return "";
       const imgW = img.naturalWidth || img.width;
       const imgH = img.naturalHeight || img.height;
-      let sx = (xmin / 1000) * imgW;
-      let sy = (ymin / 1000) * imgH;
-      let sw = ((xmax - xmin) / 1000) * imgW;
-      let sh = ((ymax - ymin) / 1000) * imgH;
-
-      // 正方形に中央クロップし、わずかに内側へ寄せて枠のゴミを減らす
-      const baseSide = Math.min(sw, sh);
-      const inset = baseSide * 0.03;
-      const side = Math.max(8, baseSide - inset * 2);
-      const cx = sx + sw / 2;
-      const cy = sy + sh / 2;
-      sx = Math.max(0, Math.min(imgW - side, cx - side / 2));
-      sy = Math.max(0, Math.min(imgH - side, cy - side / 2));
+      const inset = side * 0.04;
+      const finalSide = Math.max(8, side - inset * 2);
+      const sx = Math.max(0, Math.min(imgW - finalSide, cx - finalSide / 2));
+      const sy = Math.max(0, Math.min(imgH - finalSide, cy - finalSide / 2));
 
       const off = document.createElement("canvas");
       off.width = AVATAR_SIZE_PX;
@@ -5236,25 +5299,200 @@
       const octx = off.getContext("2d");
       octx.imageSmoothingEnabled = true;
       octx.imageSmoothingQuality = "high";
-      octx.drawImage(img, sx, sy, side, side, 0, 0, AVATAR_SIZE_PX, AVATAR_SIZE_PX);
+      octx.drawImage(img, sx, sy, finalSide, finalSide, 0, 0, AVATAR_SIZE_PX, AVATAR_SIZE_PX);
       return encodeCanvasAvatar(off);
     }
 
-    function imageToResizedBase64ForGemini(img, maxDim = 1600) {
+    // 元画像ピクセルのエッジ（アイコン外枠の輪郭コントラスト）を走査して上下位置を1px単位で自動スナップ
+    function snapIconVerticalByPixels(img, cx, cy, side, maxShiftRatio = 0.34) {
+      const imgW = img.naturalWidth || img.width;
+      const imgH = img.naturalHeight || img.height;
+      const s = Math.round(side);
+      if (s < 16 || imgW < 32 || imgH < 32) return cy;
+
+      const maxShift = Math.max(6, Math.round(s * maxShiftRatio));
+      const padX = Math.round(s * 0.15);
+      const regionX = Math.max(0, Math.floor(cx - s / 2 - padX));
+      const regionW = Math.min(imgW - regionX, Math.ceil(s + padX * 2));
+      const regionY = Math.max(0, Math.floor(cy - s / 2 - maxShift - 4));
+      const regionH = Math.min(imgH - regionY, Math.ceil(s + (maxShift + 4) * 2));
+      if (regionW < s || regionH < s + 6) return cy;
+
+      const off = document.createElement("canvas");
+      off.width = regionW;
+      off.height = regionH;
+      const octx = off.getContext("2d", { willReadFrequently: true });
+      octx.drawImage(img, regionX, regionY, regionW, regionH, 0, 0, regionW, regionH);
+      let data;
+      try {
+        data = octx.getImageData(0, 0, regionW, regionH).data;
+      } catch (_) {
+        return cy;
+      }
+
+      const x0 = Math.max(1, Math.round((cx - s / 2) - regionX + s * 0.12));
+      const x1 = Math.min(regionW - 2, Math.round((cx + s / 2) - regionX - s * 0.12));
+      if (x1 <= x0 + 4) return cy;
+
+      // 各行yの「水平エッジ強度（上行と下行のRGB色差合計）」を事前計算
+      const horizEdge = new Float32Array(regionH);
+      for (let y = 1; y < regionH - 1; y++) {
+        let sum = 0;
+        const rowUp = (y - 1) * regionW * 4;
+        const rowDn = (y + 1) * regionW * 4;
+        for (let x = x0; x <= x1; x += 2) {
+          const iU = rowUp + x * 4;
+          const iD = rowDn + x * 4;
+          sum += Math.abs(data[iD] - data[iU]) + Math.abs(data[iD + 1] - data[iU + 1]) + Math.abs(data[iD + 2] - data[iU + 2]);
+        }
+        horizEdge[y] = sum;
+      }
+
+      const initTopLocal = Math.round((cy - s / 2) - regionY);
+      let bestDy = 0;
+      let bestScore = -1;
+
+      for (let dy = -maxShift; dy <= maxShift; dy++) {
+        const topY = initTopLocal + dy;
+        const botY = topY + s;
+        if (topY < 2 || botY >= regionH - 2) continue;
+
+        // 上辺＆下辺の強いエッジが両方そろっている位置を高評価（片方だけ強い誤吸着を防ぐ）
+        const eTop = Math.max(horizEdge[topY - 1], horizEdge[topY], horizEdge[topY + 1]);
+        const eBot = Math.max(horizEdge[botY - 1], horizEdge[botY], horizEdge[botY + 1]);
+        // 上辺直上・下辺直下（アイコン外側の背景帯）は相対的に静かなことが多いのでボーナス
+        const pairScore = (eTop + eBot) + Math.min(eTop, eBot) * 0.9;
+        // 元のAI予測位置からの極端な移動（隣行への飛び移り）を抑制する穏やかな重み
+        const penalty = 1 - 0.16 * Math.pow(dy / Math.max(1, maxShift), 2);
+        const total = pairScore * penalty;
+        if (total > bestScore) {
+          bestScore = total;
+          bestDy = dy;
+        }
+      }
+
+      return cy + bestDy;
+    }
+
+    // 同一スクショ内の全アイコン座標に対し「中央値X/サイズ統一 ＋ 行ピッチ外れ値補正 ＋ ピクセル枠スナップ」を実行
+    function refineAndCropIconsForImage(imgEl, imgIdx, rawEntries) {
+      const imgW = imgEl.naturalWidth || imgEl.width;
+      const imgH = imgEl.naturalHeight || imgEl.height;
+
+      const withRect = rawEntries.map((ent) => {
+        const r = ent.pxRect;
+        if (!r || r.w < 10 || r.h < 10) return { ...ent, cx: null, cy: null, side: null };
+        const cx = r.x + r.w / 2;
+        const cy = r.y + r.h / 2;
+        const side = Math.min(r.w, r.h);
+        return { ...ent, cx, cy, side };
+      });
+
+      const valid = withRect.filter((e) => e.cx !== null && e.cy !== null && e.side >= 14);
+      if (valid.length === 0) return withRect;
+
+      // 1) 全行の中央値で左右位置(cx)とアイコン正方形サイズ(side)を統一（1行だけの幅/左右ブレを完全除去）
+      const medCx = computeMedian(valid.map((v) => v.cx));
+      const medSide = computeMedian(valid.map((v) => v.side));
+
+      valid.forEach((v) => {
+        v.cx = medCx;
+        v.side = medSide;
+      });
+
+      // 2) Y位置で昇順ソートし、まず元画像ピクセル枠スナップを実行
+      const sortedValid = [...valid].sort((a, b) => a.cy - b.cy);
+      sortedValid.forEach((v) => {
+        v.cy = snapIconVerticalByPixels(imgEl, v.cx, v.cy, v.side, 0.34);
+      });
+
+      // 3) 3行以上あれば標準行ピッチ（隣接差の中央値）を算出し、大きく外れた行を補間＋再スナップ
+      if (sortedValid.length >= 3) {
+        const diffs = [];
+        for (let k = 0; k < sortedValid.length - 1; k++) {
+          const d = sortedValid[k + 1].cy - sortedValid[k].cy;
+          if (d > medSide * 0.9 && d < medSide * 3.5) diffs.push(d);
+        }
+        if (diffs.length >= 2) {
+          const pitch = computeMedian(diffs);
+          // 先頭行のズレ補正（1行抜けでないのにピッチから大きく外れている場合）
+          const dFirst = sortedValid[1].cy - sortedValid[0].cy;
+          if (dFirst < pitch * 1.55 && Math.abs(dFirst - pitch) > pitch * 0.16) {
+            const expectedFirst = sortedValid[1].cy - pitch;
+            sortedValid[0].cy = snapIconVerticalByPixels(imgEl, sortedValid[0].cx, expectedFirst, sortedValid[0].side, 0.14);
+          }
+          // 中間行のズレ補正
+          for (let k = 1; k < sortedValid.length - 1; k++) {
+            const dPrev = sortedValid[k].cy - sortedValid[k - 1].cy;
+            const dNext = sortedValid[k + 1].cy - sortedValid[k].cy;
+            const span = sortedValid[k + 1].cy - sortedValid[k - 1].cy;
+            if (Math.abs(span - pitch * 2) <= pitch * 0.2 && (Math.abs(dPrev - pitch) > pitch * 0.16 || Math.abs(dNext - pitch) > pitch * 0.16)) {
+              const expectedCy = (sortedValid[k - 1].cy + sortedValid[k + 1].cy) / 2;
+              sortedValid[k].cy = snapIconVerticalByPixels(imgEl, sortedValid[k].cx, expectedCy, sortedValid[k].side, 0.14);
+            }
+          }
+          // 末尾行のズレ補正
+          const lastIdx = sortedValid.length - 1;
+          const dLast = sortedValid[lastIdx].cy - sortedValid[lastIdx - 1].cy;
+          if (dLast < pitch * 1.55 && Math.abs(dLast - pitch) > pitch * 0.16) {
+            const expectedLast = sortedValid[lastIdx - 1].cy + pitch;
+            sortedValid[lastIdx].cy = snapIconVerticalByPixels(imgEl, sortedValid[lastIdx].cx, expectedLast, sortedValid[lastIdx].side, 0.14);
+          }
+        }
+      }
+
+      // 4) 最終切り抜き＋微調整用メタ情報付与
+      withRect.forEach((v) => {
+        if (v.cx !== null && v.cy !== null && v.side >= 14) {
+          v.icon = cropIconByPixelCenter(imgEl, v.cx, v.cy, v.side);
+          v.cropMeta = { imgIdx, cx: v.cx, cy: v.cy, side: v.side, dyOffset: 0 };
+          v.cleanIcon = v.cy - v.side / 2 > imgH * 0.015 && v.cy + v.side / 2 < imgH * 0.985;
+        }
+      });
+      return withRect;
+    }
+
+    // 縦長スクショを自動で上下2分割し、ロスレスPNG高解像度でGeminiへ送信（半濁点「゜」や小書き文字「ゃ」を潰さない）
+    function buildHighResSlicesForGemini(img) {
       const w = img.naturalWidth || img.width;
       const h = img.naturalHeight || img.height;
-      const scale = Math.min(1, maxDim / Math.max(w, h));
-      const tw = Math.max(1, Math.round(w * scale));
-      const th = Math.max(1, Math.round(h * scale));
-      const off = document.createElement("canvas");
-      off.width = tw;
-      off.height = th;
-      const octx = off.getContext("2d");
-      octx.imageSmoothingEnabled = true;
-      octx.imageSmoothingQuality = "high";
-      octx.drawImage(img, 0, 0, tw, th);
-      const dataUrl = off.toDataURL("image/jpeg", 0.86);
-      return { mimeType: "image/jpeg", data: dataUrl.split(",")[1] || "" };
+      const aspect = h / Math.max(1, w);
+
+      const sliceDefs = aspect >= 1.55
+        ? [
+            { label: "上半分", sy: 0, sh: Math.round(h * 0.56) },
+            { label: "下半分", sy: Math.round(h * 0.44), sh: h - Math.round(h * 0.44) }
+          ]
+        : [{ label: "全体", sy: 0, sh: h }];
+
+      return sliceDefs.map((sl) => {
+        const maxDim = 2200;
+        const scale = Math.min(1, maxDim / Math.max(w, sl.sh));
+        const tw = Math.max(1, Math.round(w * scale));
+        const th = Math.max(1, Math.round(sl.sh * scale));
+        const off = document.createElement("canvas");
+        off.width = tw;
+        off.height = th;
+        const octx = off.getContext("2d");
+        octx.imageSmoothingEnabled = true;
+        octx.imageSmoothingQuality = "high";
+        octx.drawImage(img, 0, sl.sy, w, sl.sh, 0, 0, tw, th);
+        // 文字の半濁点・小文字を劣化させないためPNGロスレス送信（極端に大きい時のみJPEG 0.96）
+        let dataUrl = off.toDataURL("image/png");
+        let mimeType = "image/png";
+        if (dataUrl.length > 4800000) {
+          dataUrl = off.toDataURL("image/jpeg", 0.96);
+          mimeType = "image/jpeg";
+        }
+        return {
+          label: sl.label,
+          sy: sl.sy,
+          sh: sl.sh,
+          fullW: w,
+          fullH: h,
+          inlineImg: { mimeType, data: dataUrl.split(",")[1] || "" }
+        };
+      });
     }
 
     function openSingleAvatarPicker(memberId) {
@@ -5438,9 +5676,19 @@
       }
     }
 
-    async function callGeminiVisionForRosterImage(apiKey, inlineImg, onStatus) {
+    async function callGeminiVisionForRosterImage(apiKey, inlineImg, onStatus, rosterHints = []) {
+      const hintBlock = rosterHints.length > 0
+        ? [
+            "",
+            "【参考：現在の同盟メンバー名リスト（誤読防止ヒント）】",
+            "※ プレイヤーが本当に改名している場合は必ずスクショに写っている新しい名前を優先してください。",
+            "※ ただし「ほ/ぼ/ぽ（濁点・半濁点）」「や/ゃ・ゆ/ゅ・よ/ょ・つ/っ（小書き文字）」「ー/-」「O/0・I/l」など視認が紛らわしい場合のみ、以下の既存表記を参考にして誤読を防いでください。",
+            rosterHints.slice(0, 100).join(" / ")
+          ].join("\n")
+        : "";
+
       const prompt = [
-        "これはゲーム『Kingshot（キングショット）』の同盟メンバー一覧（または総力ランキング）のスクリーンショットです。",
+        "これはゲーム『Kingshot（キングショット）』の同盟メンバー一覧（または総力ランキング）のスクリーンショット（またはその上下分割画像）です。",
         "画面に表示されているプレイヤー行を上から順にすべて読み取り、JSONのみを出力してください（余計な説明文やMarkdownは不要）。",
         "",
         "【出力JSONスキーマ】",
@@ -5451,10 +5699,11 @@
         "}",
         "",
         "【ルール】",
-        "1. name: プレイヤー名のみを正確に転記（絵文字・記号・日本語・英字そのまま）。同盟タグ（例: [RBN]）や役職（R4/R5/盟主）、オンライン表示、順位番号は除外してください。",
+        "1. name: プレイヤー名のみを1文字単位で極めて正確に転記（絵文字・記号・日本語・英字そのまま）。特に日本語の濁点（゛）・半濁点（゜：は/ば/ぱ・ほ/ぼ/ぽ等）と小書き文字（ゃゅょっぁぃぅぇぉャュョッ）を絶対に混同しないでください。同盟タグ（例: [RBN]）や役職（R4/R5/盟主）、オンライン表示、順位番号は除外してください。",
         "2. power: 総力を半角整数で出力（カンマ除去。もし 12.3M / 450.2K / 1234万 等で省略表記されていれば整数に換算。読み取れない場合は 0）。",
-        "3. iconBox: そのプレイヤー行の左側にあるプロフィールアイコン（正方形または角丸の顔・アバター画像部分）の座標を [ymin, xmin, ymax, xmax] の整数（0〜1000の正規化座標）で正確に指定してください。アイコンが見切れて取得できない場合のみ null にしてください。",
-        "4. 上下端で名前が途中までしか見えず判読できない見切れ行や、ヘッダー・タブ・ボタンなどのUI要素は除外してください。"
+        "3. iconBox: そのプレイヤー行の左側にあるプロフィールアイコン（正方形または角丸の顔・アバター画像の内枠〜外枠）の座標を [ymin, xmin, ymax, xmax] の整数（0〜1000の正規化座標）で正確に指定してください。アイコンが上下端で見切れている行のみ null にしてください。",
+        "4. 上下端で名前が途中までしか見えず判読できない見切れ行や、ヘッダー・タブ・ボタンなどのUI要素は除外してください。",
+        hintBlock
       ].join("\n");
 
       const modelsToTry = buildOcrModelFallbackChain();
@@ -5587,21 +5836,78 @@
     function buildOcrDiffModelFromParsed(parsedEntries) {
       const existingNamed = getExistingNamedMembers();
       const existingByNorm = new Map();
+      const existingByFuzzy = new Map();
       existingNamed.forEach((m) => {
         const key = normalizeMemberNameKey(m.name);
         if (key && !existingByNorm.has(key)) existingByNorm.set(key, m);
+        const fKey = normalizeMemberNameFuzzy(m.name);
+        if (fKey) {
+          if (!existingByFuzzy.has(fKey)) existingByFuzzy.set(fKey, []);
+          existingByFuzzy.get(fKey).push(m);
+        }
       });
 
       const usedOldIds = new Set();
       ocrMissingActionByOldId = {};
       ocrRowSeq = 1;
 
-      ocrReviewRows = parsedEntries.map((entry) => {
+      // Pass 1: 完全一致を最優先で確保
+      const exactMatches = new Array(parsedEntries.length).fill(null);
+      parsedEntries.forEach((entry, idx) => {
         const norm = normalizeMemberNameKey(entry.name);
-        const matchedOld = norm && existingByNorm.has(norm) && !usedOldIds.has(existingByNorm.get(norm).id)
+        const hit = norm && existingByNorm.has(norm) && !usedOldIds.has(existingByNorm.get(norm).id)
           ? existingByNorm.get(norm)
           : null;
-        if (matchedOld) usedOldIds.add(matchedOld.id);
+        if (hit) {
+          usedOldIds.add(hit.id);
+          exactMatches[idx] = hit;
+        }
+      });
+
+      // Pass 2: 濁点・半濁点（ぽ/ほ）・小書き文字（ゃ/や）や1文字誤読をあいまい救済
+      ocrReviewRows = parsedEntries.map((entry, idx) => {
+        let matchedOld = exactMatches[idx];
+        let fuzzyCorrected = false;
+        let ocrRawName = entry.name;
+        let finalName = entry.name;
+
+        if (!matchedOld) {
+          const fKey = normalizeMemberNameFuzzy(entry.name);
+          const fList = (fKey && existingByFuzzy.get(fKey) || []).filter((m) => !usedOldIds.has(m.id));
+          if (fList.length > 0) {
+            // 複数候補があれば総力が最も近い人を採用
+            const p = Number(entry.power) || 0;
+            fList.sort((a, b) => Math.abs((Number(a.power) || 0) - p) - Math.abs((Number(b.power) || 0) - p));
+            matchedOld = fList[0];
+            usedOldIds.add(matchedOld.id);
+            finalName = matchedOld.name;
+            fuzzyCorrected = true;
+          } else if (fKey && fKey.length >= 2) {
+            // 編集距離1文字以内＆総力差25%以内の既存メンバーも救済
+            const p = Number(entry.power) || 0;
+            let bestCand = null;
+            let bestScore = Infinity;
+            existingNamed.forEach((m) => {
+              if (usedOldIds.has(m.id)) return;
+              const mf = normalizeMemberNameFuzzy(m.name);
+              if (!mf) return;
+              const dist = calcLevenshtein(fKey, mf);
+              if (dist > 1) return;
+              const op = Number(m.power) || 0;
+              const ratio = (p > 0 && op > 0) ? Math.abs(p - op) / Math.max(p, op) : 0.2;
+              if (ratio <= 0.25 && ratio < bestScore) {
+                bestScore = ratio;
+                bestCand = m;
+              }
+            });
+            if (bestCand) {
+              matchedOld = bestCand;
+              usedOldIds.add(matchedOld.id);
+              finalName = matchedOld.name;
+              fuzzyCorrected = true;
+            }
+          }
+        }
 
         const hasNewIcon = !!entry.icon;
         const hasOldIcon = !!(matchedOld && matchedOld.icon);
@@ -5610,9 +5916,12 @@
         return {
           rowKey: `ocr_${ocrRowSeq++}`,
           include: true,
-          name: entry.name,
+          name: finalName,
+          ocrRawName,
+          fuzzyCorrected,
           power: entry.power,
           newIcon: entry.icon || "",
+          cropMeta: entry.cropMeta || null,
           linkedOldId: matchedOld ? matchedOld.id : null,
           autoMatched: !!matchedOld,
           iconMode
@@ -5624,7 +5933,7 @@
       });
 
       const hasAnyAttention =
-        ocrReviewRows.some((r) => !r.autoMatched) ||
+        ocrReviewRows.some((r) => !r.autoMatched || r.fuzzyCorrected) ||
         existingNamed.some((m) => !usedOldIds.has(m.id));
       ocrActiveFilter = hasAnyAttention ? "attention" : "all";
     }
@@ -5740,7 +6049,7 @@
         const isExactMatched = !!(oldM && normalizeMemberNameKey(oldM.name) === normalizeMemberNameKey(row.name));
         const statusKind = oldM ? (isExactMatched ? "matched" : "renamed") : "new";
 
-        if (ocrActiveFilter === "attention" && statusKind === "matched" && row.include) return;
+        if (ocrActiveFilter === "attention" && statusKind === "matched" && !row.fuzzyCorrected && row.include) return;
         if (ocrActiveFilter === "matched" && statusKind !== "matched") return;
         visibleCount++;
 
@@ -5777,6 +6086,21 @@
 
         top.append(chkLabel, stBadge, coordBadge);
 
+        if (row.fuzzyCorrected && row.ocrRawName && row.ocrRawName !== row.name) {
+          const fBadge = document.createElement("button");
+          fBadge.type = "button";
+          fBadge.className = "ocr-badge fuzzy";
+          fBadge.style.cursor = "pointer";
+          fBadge.textContent = `🔍 誤読自動補正（読取:${row.ocrRawName} → 既存名採用 / タップで戻す）`;
+          fBadge.title = "本当に改名している場合はタップするとAIの読取名に戻せます";
+          fBadge.addEventListener("click", () => {
+            row.name = row.ocrRawName;
+            row.fuzzyCorrected = false;
+            renderOcrStep2UI();
+          });
+          top.appendChild(fBadge);
+        }
+
         const suggestion = statusKind === "new" && row.include
           ? computeBestRenameSuggestion(row, unlinkedMissing)
           : null;
@@ -5800,6 +6124,9 @@
         const main = document.createElement("div");
         main.className = "ocr-row-main";
 
+        const avCol = document.createElement("div");
+        avCol.className = "ocr-avatar-col";
+
         const avBox = document.createElement("div");
         avBox.className = "ocr-avatar-preview";
         avBox.title = "タップしてこの行のアイコン画像を手動差し替え";
@@ -5817,6 +6144,33 @@
           ocrSingleIconInput.value = "";
           ocrSingleIconInput.click();
         });
+        avCol.appendChild(avBox);
+
+        if (row.cropMeta && ocrLoadedImages[row.cropMeta.imgIdx]) {
+          const nudgeWrap = document.createElement("div");
+          nudgeWrap.className = "ocr-nudge-btns";
+          const mkNudge = (lbl, delta) => {
+            const nb = document.createElement("button");
+            nb.type = "button";
+            nb.className = "ocr-nudge-btn";
+            nb.textContent = lbl;
+            nb.title = delta < 0 ? "切り抜きを少し上へずらす" : "切り抜きを少し下へずらす";
+            nb.addEventListener("click", (e) => {
+              e.stopPropagation();
+              row.cropMeta.dyOffset = (row.cropMeta.dyOffset || 0) + delta;
+              const srcImg = ocrLoadedImages[row.cropMeta.imgIdx];
+              const nextData = cropIconByPixelCenter(srcImg, row.cropMeta.cx, row.cropMeta.cy + row.cropMeta.dyOffset, row.cropMeta.side);
+              if (nextData) {
+                row.newIcon = nextData;
+                row.iconMode = "new";
+                renderOcrStep2UI();
+              }
+            });
+            return nb;
+          };
+          nudgeWrap.append(mkNudge("▲", -4), mkNudge("▼", 4));
+          avCol.appendChild(nudgeWrap);
+        }
 
         const nameInp = document.createElement("input");
         nameInp.type = "text";
@@ -5854,7 +6208,7 @@
           renderOcrStep2UI();
         });
 
-        main.append(avBox, nameInp, powerInp, iconSel);
+        main.append(avCol, nameInp, powerInp, iconSel);
 
         // Controls row: link to existing member (rename / unlink)
         const controls = document.createElement("div");
@@ -6002,46 +6356,126 @@
         const mergedByNorm = new Map();
         const orderedKeys = [];
         let totalRawRows = 0;
+        ocrLoadedImages = [];
+
+        const existingNamed = getExistingNamedMembers();
+        const rosterHints = existingNamed.map((m) => m.name);
+        const existingExactSet = new Set(existingNamed.map((m) => normalizeMemberNameKey(m.name)));
 
         for (let i = 0; i < ocrUploadedFiles.length; i++) {
           const item = ocrUploadedFiles[i];
-          ocrProgressBox.textContent = `画像 ${i + 1} / ${ocrUploadedFiles.length}（${item.name}）を準備中...`;
+          ocrProgressBox.textContent = `画像 ${i + 1} / ${ocrUploadedFiles.length}（${item.name}）を高解像度準備中...`;
 
           const imgEl = await loadImageElementFromBlob(item.file);
-          const inlineImg = imageToResizedBase64ForGemini(imgEl, 1600);
+          const imgIdx = ocrLoadedImages.length;
+          ocrLoadedImages.push(imgEl);
 
-          const { rows, modelUsed } = await callGeminiVisionForRosterImage(apiKey, inlineImg, (msg) => {
-            ocrProgressBox.textContent = `画像 ${i + 1} / ${ocrUploadedFiles.length}（${item.name}）：${msg}`;
-          });
+          const slices = buildHighResSlicesForGemini(imgEl);
+          const rawImageEntries = [];
+          let lastModelUsed = "";
 
-          ocrProgressBox.textContent = `画像 ${i + 1} / ${ocrUploadedFiles.length}：${rows.length}名検出（${modelUsed}）→ アイコン切り抜き中...`;
-
-          rows.forEach((rawRow) => {
-            const name = String(rawRow?.name ?? "").trim();
-            if (!name) return;
-            totalRawRows++;
-            const power = parsePowerNumber(rawRow?.power);
-            const iconBox = Array.isArray(rawRow?.iconBox) ? rawRow.iconBox : null;
-            const iconData = iconBox ? cropIconFromImage(imgEl, iconBox) : "";
-            const isCleanBox = !!(
-              iconBox &&
-              iconBox.length === 4 &&
-              Number(iconBox[0]) > 15 &&
-              Number(iconBox[2]) < 985
+          for (let sIdx = 0; sIdx < slices.length; sIdx++) {
+            const sl = slices[sIdx];
+            const sliceTag = slices.length > 1 ? ` [${sl.label} ${sIdx + 1}/${slices.length}]` : "";
+            const { rows, modelUsed } = await callGeminiVisionForRosterImage(
+              apiKey,
+              sl.inlineImg,
+              (msg) => {
+                ocrProgressBox.textContent = `画像 ${i + 1}/${ocrUploadedFiles.length}${sliceTag}：${msg}`;
+              },
+              rosterHints
             );
+            lastModelUsed = modelUsed;
 
-            const norm = normalizeMemberNameKey(name);
+            rows.forEach((rawRow) => {
+              const name = String(rawRow?.name ?? "").trim();
+              if (!name) return;
+              totalRawRows++;
+              const power = parsePowerNumber(rawRow?.power);
+              const box = Array.isArray(rawRow?.iconBox) && rawRow.iconBox.length === 4 ? rawRow.iconBox.map(Number) : null;
+              let pxRect = null;
+              if (box && box.every(Number.isFinite) && box[2] - box[0] >= 8 && box[3] - box[1] >= 8) {
+                const ymin = Math.max(0, Math.min(1000, box[0]));
+                const xmin = Math.max(0, Math.min(1000, box[1]));
+                const ymax = Math.max(0, Math.min(1000, box[2]));
+                const xmax = Math.max(0, Math.min(1000, box[3]));
+                pxRect = {
+                  x: (xmin / 1000) * sl.fullW,
+                  y: sl.sy + (ymin / 1000) * sl.sh,
+                  w: ((xmax - xmin) / 1000) * sl.fullW,
+                  h: ((ymax - ymin) / 1000) * sl.sh
+                };
+              }
+              // 上下分割の重複帯（境界付近）で同じ人が2回読まれた場合は、画面端に近くない方を残す
+              const marginTop = pxRect ? pxRect.y - sl.sy : 0;
+              const marginBot = pxRect ? (sl.sy + sl.sh) - (pxRect.y + pxRect.h) : 0;
+              const sliceCleanScore = pxRect ? Math.min(marginTop, marginBot) : -1;
+
+              const fKey = normalizeMemberNameFuzzy(name);
+              const dupIdx = rawImageEntries.findIndex((prev) => {
+                if (normalizeMemberNameKey(prev.name) === normalizeMemberNameKey(name)) return true;
+                if (fKey && normalizeMemberNameFuzzy(prev.name) === fKey && Math.abs((prev.power || 0) - power) <= Math.max(prev.power, power) * 0.05) {
+                  return true;
+                }
+                return false;
+              });
+              if (dupIdx >= 0) {
+                const prev = rawImageEntries[dupIdx];
+                if (power > prev.power) prev.power = power;
+                // 既存名簿と完全一致する名前表記を優先
+                if (!existingExactSet.has(normalizeMemberNameKey(prev.name)) && existingExactSet.has(normalizeMemberNameKey(name))) {
+                  prev.name = name;
+                }
+                if (pxRect && (!prev.pxRect || sliceCleanScore > prev.sliceCleanScore)) {
+                  prev.pxRect = pxRect;
+                  prev.sliceCleanScore = sliceCleanScore;
+                }
+              } else {
+                rawImageEntries.push({ name, power, pxRect, sliceCleanScore, icon: "", cleanIcon: false, cropMeta: null });
+              }
+            });
+          }
+
+          ocrProgressBox.textContent = `画像 ${i + 1}/${ocrUploadedFiles.length}：${rawImageEntries.length}名検出（${lastModelUsed}）→ アイコン自動整列＆枠スナップ中...`;
+
+          // 同一スクショ内のアイコン位置を一括整列＋元画像ピクセル枠スナップで精密切り抜き
+          const refined = refineAndCropIconsForImage(imgEl, imgIdx, rawImageEntries);
+
+          refined.forEach((entry) => {
+            const norm = normalizeMemberNameKey(entry.name);
+            const fKey = normalizeMemberNameFuzzy(entry.name);
             if (!norm) return;
 
-            if (!mergedByNorm.has(norm)) {
-              mergedByNorm.set(norm, { name, power, icon: iconData, cleanIcon: isCleanBox });
-              orderedKeys.push(norm);
+            let mergeKey = norm;
+            if (!mergedByNorm.has(mergeKey) && fKey) {
+              // 別スクショ間で濁点・小文字だけ揺れた同一人物を総力一致で統合
+              for (const [k, prev] of mergedByNorm.entries()) {
+                if (normalizeMemberNameFuzzy(prev.name) === fKey && Math.abs((prev.power || 0) - entry.power) <= Math.max(prev.power, entry.power, 1) * 0.05) {
+                  mergeKey = k;
+                  break;
+                }
+              }
+            }
+
+            if (!mergedByNorm.has(mergeKey)) {
+              mergedByNorm.set(mergeKey, {
+                name: entry.name,
+                power: entry.power,
+                icon: entry.icon || "",
+                cleanIcon: entry.cleanIcon,
+                cropMeta: entry.cropMeta
+              });
+              orderedKeys.push(mergeKey);
             } else {
-              const prev = mergedByNorm.get(norm);
-              if (power > prev.power) prev.power = power;
-              if (iconData && (!prev.icon || (!prev.cleanIcon && isCleanBox))) {
-                prev.icon = iconData;
-                prev.cleanIcon = isCleanBox;
+              const prev = mergedByNorm.get(mergeKey);
+              if (entry.power > prev.power) prev.power = entry.power;
+              if (!existingExactSet.has(normalizeMemberNameKey(prev.name)) && existingExactSet.has(norm)) {
+                prev.name = entry.name;
+              }
+              if (entry.icon && (!prev.icon || (!prev.cleanIcon && entry.cleanIcon))) {
+                prev.icon = entry.icon;
+                prev.cleanIcon = entry.cleanIcon;
+                prev.cropMeta = entry.cropMeta;
               }
             }
           });
@@ -6367,6 +6801,29 @@
     if (applyOcrDiffBtn) {
       applyOcrDiffBtn.addEventListener("click", applyOcrDiffToRoster);
     }
+
+    function nudgeAllOcrIcons(deltaPx) {
+      let updated = 0;
+      ocrReviewRows.forEach((row) => {
+        if (!row.cropMeta || !ocrLoadedImages[row.cropMeta.imgIdx]) return;
+        row.cropMeta.dyOffset = (row.cropMeta.dyOffset || 0) + deltaPx;
+        const srcImg = ocrLoadedImages[row.cropMeta.imgIdx];
+        const nextData = cropIconByPixelCenter(srcImg, row.cropMeta.cx, row.cropMeta.cy + row.cropMeta.dyOffset, row.cropMeta.side);
+        if (nextData) {
+          row.newIcon = nextData;
+          if (row.iconMode === "new") updated++;
+        }
+      });
+      if (updated > 0) {
+        renderOcrStep2UI();
+        RBNSuite.showToast(`🖼️ 全アイコンの切り抜き位置を ${deltaPx < 0 ? "上" : "下"}へ ${Math.abs(deltaPx)}px 調整しました`, "info", 1800);
+      }
+    }
+
+    const ocrNudgeAllUpBtn = document.getElementById("ocrNudgeAllUpBtn");
+    const ocrNudgeAllDownBtn = document.getElementById("ocrNudgeAllDownBtn");
+    if (ocrNudgeAllUpBtn) ocrNudgeAllUpBtn.addEventListener("click", () => nudgeAllOcrIcons(-3));
+    if (ocrNudgeAllDownBtn) ocrNudgeAllDownBtn.addEventListener("click", () => nudgeAllOcrIcons(3));
 
     // 設定保存時にOCRモーダル側のAPIキー表示も同期
     if (saveSettingsModalBtn) {
