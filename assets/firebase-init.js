@@ -23,28 +23,35 @@
     cityMap: "alliances/main_map_40x40",
     bearMaster: "bear_master",
     noticeHistory: "kingshot_notice_history",
-    kingdomTimeline: "kingdom_timelines"
+    kingdomTimeline: "kingdom_timelines",
+    squadBoard: "event_squad_boards"
   });
 
   const SUBPAGE_DEFAULT_LINKS = Object.freeze({
     cityMapUrl: "../map/",
     bearNavUrl: "../bear/",
     noticeGenUrl: "../notice/",
-    timelineUrl: "../timeline/"
+    timelineUrl: "../timeline/",
+    rallyUrl: "../rally/",
+    squadUrl: "../squad/"
   });
 
   const ROOT_DEFAULT_LINKS = Object.freeze({
     cityMapUrl: "./map/",
     bearNavUrl: "./bear/",
     noticeGenUrl: "./notice/",
-    timelineUrl: "./timeline/"
+    timelineUrl: "./timeline/",
+    rallyUrl: "./rally/",
+    squadUrl: "./squad/"
   });
 
   const LEGACY_LINK_PATTERNS = Object.freeze({
     cityMapUrl: /^(?:\.\/)?index\.html$|^(\.\.\/|\.\/)?map(?:\/(?:index\.html)?)?$/i,
     bearNavUrl: /^(?:\.\/)?rbn-bear\.html$|^(\.\.\/|\.\/)?bear(?:\/(?:index\.html)?)?$/i,
     noticeGenUrl: /^(?:\.\/)?rbn-notice\.html$|^(\.\.\/|\.\/)?notice(?:\/(?:index\.html)?)?$/i,
-    timelineUrl: /^(\.\.\/|\.\/)?timeline(?:\/(?:index\.html)?)?$/i
+    timelineUrl: /^(\.\.\/|\.\/)?timeline(?:\/(?:index\.html)?)?$/i,
+    rallyUrl: /^(\.\.\/|\.\/)?rally(?:\/(?:index\.html)?)?$/i,
+    squadUrl: /^(\.\.\/|\.\/)?squad(?:\/(?:index\.html)?)?$/i
   });
 
   function safeStorageGet(key) {
@@ -116,7 +123,9 @@
         cityMapUrl: links.cityMapUrl,
         bearNavUrl: links.bearNavUrl,
         noticeGenUrl: links.noticeGenUrl,
-        timelineUrl: links.timelineUrl
+        timelineUrl: links.timelineUrl,
+        rallyUrl: links.rallyUrl,
+        squadUrl: links.squadUrl
       },
       firebase: {
         databaseUrl: FIREBASE_CONFIG.databaseURL
@@ -138,7 +147,9 @@
             cityMapUrl: normalizeToolLink(parsed.links && parsed.links.cityMapUrl, "cityMapUrl", options),
             bearNavUrl: normalizeToolLink(parsed.links && parsed.links.bearNavUrl, "bearNavUrl", options),
             noticeGenUrl: normalizeToolLink(parsed.links && parsed.links.noticeGenUrl, "noticeGenUrl", options),
-            timelineUrl: normalizeToolLink(parsed.links && parsed.links.timelineUrl, "timelineUrl", options)
+            timelineUrl: normalizeToolLink(parsed.links && parsed.links.timelineUrl, "timelineUrl", options),
+            rallyUrl: normalizeToolLink(parsed.links && parsed.links.rallyUrl, "rallyUrl", options),
+            squadUrl: normalizeToolLink(parsed.links && parsed.links.squadUrl, "squadUrl", options)
           };
           base.firebase = {
             databaseUrl:
@@ -167,7 +178,9 @@
         cityMapUrl: normalizeToolLink(next.links && next.links.cityMapUrl, "cityMapUrl", options),
         bearNavUrl: normalizeToolLink(next.links && next.links.bearNavUrl, "bearNavUrl", options),
         noticeGenUrl: normalizeToolLink(next.links && next.links.noticeGenUrl, "noticeGenUrl", options),
-        timelineUrl: normalizeToolLink(next.links && next.links.timelineUrl, "timelineUrl", options)
+        timelineUrl: normalizeToolLink(next.links && next.links.timelineUrl, "timelineUrl", options),
+        rallyUrl: normalizeToolLink(next.links && next.links.rallyUrl, "rallyUrl", options),
+        squadUrl: normalizeToolLink(next.links && next.links.squadUrl, "squadUrl", options)
       },
       firebase: {
         databaseUrl:

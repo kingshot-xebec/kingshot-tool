@@ -3,7 +3,7 @@
  * - 外部通信（Firebase Realtime Database・Firebase SDK・Gemini API等）は一切キャッシュせず素通りします。
  * - HTML/CSS/JS は常にサーバーから最新（cache: "no-store"）を優先取得し、オフライン時のみキャッシュを返します。
  */
-const CACHE_NAME = "ks-tool-pwa-v5";
+const CACHE_NAME = "ks-tool-pwa-v7";
 const PRECACHE_URLS = [
   "./",
   "./index.html",
@@ -20,7 +20,11 @@ const PRECACHE_URLS = [
   "./notice/",
   "./notice/manifest.webmanifest",
   "./timeline/",
-  "./timeline/manifest.webmanifest"
+  "./timeline/manifest.webmanifest",
+  "./rally/",
+  "./rally/manifest.webmanifest",
+  "./squad/",
+  "./squad/manifest.webmanifest"
 ];
 
 self.addEventListener("install", (event) => {
@@ -36,6 +40,12 @@ self.addEventListener("install", (event) => {
       )
       .then(() => self.skipWaiting())
   );
+});
+
+self.addEventListener("message", (event) => {
+  if (event && event.data && event.data.type === "SKIP_WAITING") {
+    self.skipWaiting();
+  }
 });
 
 self.addEventListener("activate", (event) => {

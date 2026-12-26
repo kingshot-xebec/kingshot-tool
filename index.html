@@ -202,6 +202,18 @@
       background: rgba(168, 85, 247, 0.14);
     }
 
+    .tool-card--rally .tool-tag {
+      color: #fca5a5;
+      border-color: rgba(239, 68, 68, 0.45);
+      background: rgba(239, 68, 68, 0.14);
+    }
+
+    .tool-card--squad .tool-tag {
+      color: #93c5fd;
+      border-color: rgba(59, 130, 246, 0.48);
+      background: rgba(59, 130, 246, 0.14);
+    }
+
     .tool-name {
       font-size: 1.1rem;
       font-weight: 700;
@@ -337,7 +349,7 @@
     <header class="portal-header">
       <div>
         <h1 class="portal-title">🏰 RBN Kingshot ツールポータル</h1>
-        <p class="portal-subtitle">都市マップ管理・熊編成ナビ・同盟通知ジェネレーターの統合メニュー</p>
+        <p class="portal-subtitle">都市マップ・熊編成・同盟通知・進行予定・同時着弾・イベント班分けの統合メニュー</p>
       </div>
       <div class="portal-header-right">
         <button id="pwaInstallBtn" type="button" class="install-btn">📲 アプリをインストール</button>
@@ -397,13 +409,43 @@
         <div>
           <div class="tool-icon-row">
             <span class="tool-icon" aria-hidden="true">📅</span>
-            <span class="tool-tag">#2011既定・AI最新翻訳</span>
+            <span class="tool-tag">#2011既定・28日周期</span>
           </div>
           <h2 class="tool-name">RBN サーバー進行タイムライン</h2>
-          <p class="tool-desc">英雄世代・ペット・黄金時代（TG）・戦争学院（T11）の解禁予定を日本語でカウントダウン。kingshot.net からワンクリック最新取得＆同盟共有対応。</p>
+          <p class="tool-desc">英雄世代・ペット・黄金時代（TG）・戦争学院（T11）の解禁予定＆28日周期カレンダーを日本語カウントダウン表示。</p>
         </div>
         <div class="tool-meta">
           <code>./timeline/</code>
+          <span>開く →</span>
+        </div>
+      </a>
+
+      <a id="portalLinkRally" class="tool-card tool-card--rally" href="./rally/">
+        <div>
+          <div class="tool-icon-row">
+            <span class="tool-icon" aria-hidden="true">⏱️</span>
+            <span class="tool-tag">王城戦・KvK・要塞戦</span>
+          </div>
+          <h2 class="tool-name">RBN 同時着弾タイマー</h2>
+          <p class="tool-desc">名簿から集結主を選び、行軍秒数から同時・1秒差着弾の出発ディレイを自動計算。音声カウントダウン＆チャット用コール作成対応。</p>
+        </div>
+        <div class="tool-meta">
+          <code>./rally/</code>
+          <span>開く →</span>
+        </div>
+      </a>
+
+      <a id="portalLinkSquad" class="tool-card tool-card--squad" href="./squad/">
+        <div>
+          <div class="tool-icon-row">
+            <span class="tool-icon" aria-hidden="true">⚔️</span>
+            <span class="tool-tag">名簿連動・戦力均等</span>
+          </div>
+          <h2 class="tool-name">RBN イベント班分け・出欠ボード</h2>
+          <p class="tool-desc">都市マップの名簿（総力・アイコン）と連動し、渓谷・王城戦・要塞戦の出欠管理と戦力均等の自動班分けを同盟全員へ共有。</p>
+        </div>
+        <div class="tool-meta">
+          <code>./squad/</code>
           <span>開く →</span>
         </div>
       </a>
@@ -468,12 +510,16 @@
       const bearEl = document.getElementById("portalLinkBear");
       const noticeEl = document.getElementById("portalLinkNotice");
       const timelineEl = document.getElementById("portalLinkTimeline");
+      const rallyEl = document.getElementById("portalLinkRally");
+      const squadEl = document.getElementById("portalLinkSquad");
       const dbHostEl = document.getElementById("portalDbHost");
 
       if (mapEl && settings.links.cityMapUrl) mapEl.href = settings.links.cityMapUrl;
       if (bearEl && settings.links.bearNavUrl) bearEl.href = settings.links.bearNavUrl;
       if (noticeEl && settings.links.noticeGenUrl) noticeEl.href = settings.links.noticeGenUrl;
       if (timelineEl && settings.links.timelineUrl) timelineEl.href = settings.links.timelineUrl;
+      if (rallyEl && settings.links.rallyUrl) rallyEl.href = settings.links.rallyUrl;
+      if (squadEl && settings.links.squadUrl) squadEl.href = settings.links.squadUrl;
 
       if (dbHostEl && settings.firebase.databaseUrl) {
         try {
