@@ -1447,7 +1447,7 @@
     <ul>
       <li><strong>1. 乗り手（1〜6軍）は「左端（1人目）」の第1遠征スキルのみ発動：</strong> 2人目・3人目は兵力上限を広げるだけの枠（スキル効果なし）です。</li>
       <li><strong>2. 状態異常（気絶・裂傷・恐怖）は巨熊に無効：</strong> ゾーイ等は集結主専用であり、乗り手の左端には絶対に入れないでください。</li>
-      <li><strong>3. 重複不可スキル（ペーラ・リズ・ビビアン）は集結内に1人まで：</strong> 集結主と乗り手で重複すると片方が無効化されます。</li>
+      <li><strong>3. 重複不可スキル（確率発動：マリン・ペーラ・イェーガー・ローザ・リズ／干渉枠：ビビアン）は集結内に1人まで：</strong> 確率発動スキルや敵被ダメ増加枠が集結主・乗り手で重複すると上書き・無効化されます（※特にビビアンはペーラ集結主と干渉注意）。</li>
     </ul>
   </div>
 </section>
@@ -1894,8 +1894,8 @@
   const DB_NODE = RBNSuite.DB_PATHS.bearMaster;
   const STORAGE_KEY = "rbn_bear_sim_user_v6";
   const MASTER_CACHE_KEY = "rbn_bear_master_cache_v5";
-  // 初期マスタの世代番号（これより古いFirebase/キャッシュは旧版・海外版混入とみなして上書きを拒否）
-  const MASTER_SCHEMA_REVISION = 20261127;
+  // 初期マスタの世代番号（これより古いFirebase/キャッシュは旧版とみなして自動更新）
+  const MASTER_SCHEMA_REVISION = 20261226;
   let isRemoteMasterObsolete = false;
 
   // 配列型 lv（Firebaseでindex 0のnullが消えて詰まる現象）をオブジェクト形式 {1:.., 5:..} へ正規化
@@ -2138,15 +2138,16 @@
         {
           heading: "2. 乗り手（参加者・左端）Sランク＆Aランク基準（アルテマ第1遠征スキル準拠）",
           items: [
-            "Sランク（期待値25%クラス）： アマデウス(S1・臨戦態勢:殺傷+25%)、チェンコ(SR・完全武装:殺傷+25%)、インウー(SR・殺傷+25%)、あまね(SR・攻撃+25%)、マーゴ(S4・デストロイ:攻撃+25%)、ルナ(S8・攻撃+25%)、レン&ロン(S7・砲兵隊:攻撃+15%/殺傷+10%)、アイヴァ(S7・敵防御-25%)、リズ(S8・合金の使者:最大50%確率で殺傷+50%=期待値25%)、ペーラ(S3・ドゥーム:50%で敵被ダメ+50% ※重複不可)、ビビアン(S5・アウェイティング:敵被ダメ+25% ※重複不可)",
-            "Aランク（期待値15〜20%クラス）： ヤン(S6・4T毎100%追加攻撃=10T中2回/期待値20%)、マリン(S2・予測不能:40%で与ダメ+50%=期待値20%)、ローザ(S4・ノイズタイム:40%で与ダメ+50%=期待値20%)、イェーガー(S3・20%3T与ダメ+40%=期待値15.3%)、スルード(S5・歩弓与ダメ+15%/被ダメ-15%)、ヒルデ(S2・苦行:攻撃+15%/防御+10%)"
+            "Sランク（期待値25%クラス）： アマデウス(S1・臨戦態勢:殺傷+25%)、チェンコ(SR・完全武装:殺傷+25%)、インウー(SR・殺傷+25%)、あまね(SR・攻撃+25%)、マーゴ(S4・デストロイ:攻撃+25%)、ルナ(S8・攻撃+25%)、レン&ロン(S7・砲兵隊:攻撃+15%/殺傷+10%)、アイヴァ(S7・敵防御-25%)、リズ(S8・合金の使者:最大50%確率で殺傷+50% ※重複不可)、ペーラ(S3・ドゥーム:50%で敵被ダメ+50% ※重複不可)、ビビアン(S5・アウェイティング:敵被ダメ+25% ※重複/ペーラ干渉注意)",
+            "Aランク（期待値15〜20%クラス）： ヤン(S6・4T毎100%追加攻撃=10T中2回/期待値20%)、マリン(S2・予測不能:40%で与ダメ+50% ※重複不可)、ローザ(S4・ノイズタイム:40%で与ダメ+50% ※重複不可)、イェーガー(S3・テンペスト:20%3T与ダメ+40% ※重複不可)、スルード(S5・歩弓与ダメ+15%/被ダメ-15%)、ヒルデ(S2・苦行:攻撃+15%/防御+10%)"
           ]
         },
         {
-          heading: "3. 乗り手左端に絶対に入れてはいけない英雄（第1遠征が火力非寄与）",
+          heading: "3. 乗り手左端に絶対に入れてはいけない英雄 ＆ 重複不可ルール",
           items: [
             "状態異常・防御・耐久系（集結主専用）： ゾーイ(裂傷は熊無効)、アルカ・ヘルガ・ジェベル・龍飛・ソフィア・ハワード・クイン(被ダメ軽減)、ディエゴ・トリトン・ゴードン(HP/防御UP)、エリック・チャールズ・ファハド(敵火力低下)。",
-            "10ターン制限と重複管理： 巨熊戦は10ターン終了のため4T周期のヤンは4T/8T目の2回発動となります。またペーラ・ビビアン等の敵被ダメ増加枠は同集結内での重複管理が重要です。"
+            "重複不可（集結内に1人まで）： 確率発動スキルを持つ【マリン(S2)・ペーラ(S3)・イェーガー(S3)・ローザ(S4)・リズ(S8)】は重複発動しても加算されず上書きされるため各1人まで。また【ビビアン(S5)】も敵被ダメ枠の重複非効率に加え、集結主「ペーラ」のスキルと干渉・上書きする既知仕様があるため要注意。",
+            "常時100%バフ＆10ターン制限： チェンコ・インウー・アマデウス・あまね・マーゴ・ルナ・レン&ロン・アイヴァ・スルード・ヒルデ等の常時バフは重複可（ただし殺傷・攻撃・デバフを混ぜて掛け算にするのが理想）。4T周期のヤンは10ターン戦のため4T/8T目の2回発動となります。"
           ]
         }
       ]
@@ -2160,13 +2161,13 @@
       { id: "luna", name: "ルナ (S8)", type: "arc", tier: "S", buffType: "atk", unique: false, chance: 100, dur: 10, lv: {1:5, 2:10, 3:15, 4:20, 5:25}, defaultOwned: false, defaultLv: 5, rallyAlias: "ルナ (S8)", skillNote: "全部隊攻撃UP" },
       { id: "renron", name: "レン&ロン (S7)", type: "arc", tier: "S", buffType: "atk", unique: false, chance: 100, dur: 10, lv: {1:5, 2:10, 3:15, 4:20, 5:25}, defaultOwned: false, defaultLv: 5, rallyAlias: "レン&ロン (S7)", skillNote: "砲兵隊：攻撃+15%&殺傷+10%" },
       { id: "aiva", name: "アイヴァ (S7)", type: "cav", tier: "S", buffType: "dmg", unique: false, chance: 100, dur: 10, lv: {1:5, 2:10, 3:15, 4:20, 5:25}, defaultOwned: false, defaultLv: 5, rallyAlias: "アイヴァ (S7)", skillNote: "敵全部隊の総防御ダウン" },
-      { id: "liz", name: "リズ (S8)", type: "cav", tier: "S", buffType: "leth", unique: false, chance: 50, dur: 1, lv: {1:10, 2:20, 3:30, 4:40, 5:50}, defaultOwned: false, defaultLv: 5, rallyAlias: "リズ (S8)", skillNote: "合金の使者：確率で殺傷+50%" },
+      { id: "liz", name: "リズ (S8)", type: "cav", tier: "S", buffType: "leth", unique: true, chance: 50, dur: 1, lv: {1:10, 2:20, 3:30, 4:40, 5:50}, defaultOwned: false, defaultLv: 5, rallyAlias: "リズ (S8)", skillNote: "合金の使者：確率で殺傷+50%" },
       { id: "peira", name: "ペーラ (S3)", type: "cav", tier: "S", buffType: "dmg", unique: true, chance: 50, dur: 1, lv: {1:10, 2:20, 3:30, 4:40, 5:50}, defaultOwned: true, defaultLv: 5, rallyAlias: "ペーラ (S3)", skillNote: "ドゥーム：50%で敵被ダメUP" },
-      { id: "vivian", name: "ビビアン (S5)", type: "arc", tier: "S", buffType: "dmg", unique: true, chance: 100, dur: 10, lv: {1:5, 2:10, 3:15, 4:20, 5:25}, defaultOwned: false, defaultLv: 5, rallyAlias: "ビビアン (S5)", skillNote: "アウェイティング：敵被ダメUP" },
+      { id: "vivian", name: "ビビアン (S5)", type: "arc", tier: "S", buffType: "dmg", unique: true, chance: 100, dur: 10, lv: {1:5, 2:10, 3:15, 4:20, 5:25}, defaultOwned: false, defaultLv: 5, rallyAlias: "ビビアン (S5)", skillNote: "アウェイティング：敵被ダメUP（ペーラ干渉注意）" },
       { id: "yang", name: "ヤン (S6)", type: "arc", tier: "A", buffType: "dmg", unique: false, chance: 20, dur: 1, lv: {1:20, 2:40, 3:60, 4:80, 5:100}, defaultOwned: false, defaultLv: 5, rallyAlias: "ヤン (S6)", skillNote: "4T毎追加攻撃(10T中2回)" },
-      { id: "marin", name: "マリン (S2)", type: "arc", tier: "A", buffType: "dmg", unique: false, chance: 40, dur: 1, lv: {1:10, 2:20, 3:30, 4:40, 5:50}, defaultOwned: true, defaultLv: 5, rallyAlias: "マリン (S2)", skillNote: "予測不能：40%で与ダメUP" },
-      { id: "rosa", name: "ローザ (S4)", type: "arc", tier: "A", buffType: "dmg", unique: false, chance: 40, dur: 1, lv: {1:10, 2:20, 3:30, 4:40, 5:50}, defaultOwned: true, defaultLv: 5, rallyAlias: "ローザ (S4)", skillNote: "ノイズタイム：40%で与ダメUP" },
-      { id: "jaeger", name: "イェーガー (S3)", type: "arc", tier: "A", buffType: "dmg", unique: false, chance: 20, dur: 3, lv: {1:8, 2:16, 3:24, 4:32, 5:40}, defaultOwned: true, defaultLv: 5, rallyAlias: "イェーガー (S3)", skillNote: "20%で3T間 与ダメUP" },
+      { id: "marin", name: "マリン (S2)", type: "arc", tier: "A", buffType: "dmg", unique: true, chance: 40, dur: 1, lv: {1:10, 2:20, 3:30, 4:40, 5:50}, defaultOwned: true, defaultLv: 5, rallyAlias: "マリン (S2)", skillNote: "予測不能：40%で与ダメUP" },
+      { id: "rosa", name: "ローザ (S4)", type: "arc", tier: "A", buffType: "dmg", unique: true, chance: 40, dur: 1, lv: {1:10, 2:20, 3:30, 4:40, 5:50}, defaultOwned: true, defaultLv: 5, rallyAlias: "ローザ (S4)", skillNote: "ノイズタイム：40%で与ダメUP" },
+      { id: "jaeger", name: "イェーガー (S3)", type: "arc", tier: "A", buffType: "dmg", unique: true, chance: 20, dur: 3, lv: {1:8, 2:16, 3:24, 4:32, 5:40}, defaultOwned: true, defaultLv: 5, rallyAlias: "イェーガー (S3)", skillNote: "テンペスト：20%で3T間 与ダメUP" },
       { id: "thrud", name: "スルード (S5)", type: "cav", tier: "A", buffType: "dmg", unique: false, chance: 100, dur: 10, lv: {1:3, 2:6, 3:9, 4:12, 5:15}, defaultOwned: false, defaultLv: 5, rallyAlias: "スルード (S5)", skillNote: "歩弓与ダメUP＆被ダメ軽減" },
       { id: "hilde", name: "ヒルデ (S2)", type: "cav", tier: "A", buffType: "atk", unique: false, chance: 100, dur: 10, lv: {1:3, 2:6, 3:9, 4:12, 5:15}, defaultOwned: true, defaultLv: 5, rallyAlias: "ヒルデ (S2)", skillNote: "苦行：攻撃UP＆防御UP" },
       // --- 以下20名：マスターデータ＆集結主プルダウン収録（第1遠征が防御・状態異常・発展系のため乗り手欄には非表示） ---
@@ -3328,6 +3329,7 @@
    - 別ゲーム（ホワイトアウト・サバイバル／Whiteout Survival 等）のキャラクターや、日本語攻略サイトで実装が確認できない海外リーク・推測キャラは絶対に混ぜないでください。
 2. Reddit（r/KingShot）の活用範囲（仕様考察・判定の参考のみ）：
    - Redditの考察・検証情報は、「このスキルは巨熊にダメージが入る／無効になる」「状態異常や重複バフの挙動はどうなるか」「実戦での評価や立ち回り」といった**仕様判定・考察の参考**としてのみ活用してください。
+   - **重複不可フラグ（unique）の厳守**：第1遠征スキルが「確率発動（chance < 100 で毎ターン/攻撃時抽選するタイプ：マリン・ペーラ・イェーガー・ローザ・リズ等）」または「敵被ダメ増加の重複・干渉注意枠（ビビアン等）」の場合は、必ず \`"unique": true\` に設定してください（確定周期の追加攻撃や常時100%バフは \`"unique": false\`）。
 3. 全キャラ収録ルール（R英雄・耐久系を勝手に削除しないこと・超重要）：
    - R英雄（スミス・フォルスト・エドウィン・オリーブ等の採集・発展系）や、耐久・防衛・状態異常系（ゾーイ・ヘルガ・アルカ等）も、集結主プルダウンから選べるようにするため **heroes配列およびrallyPoolsから絶対に削除せず全キャラ収録** してください。
    - 巨熊の「乗り手（左端）」に使わないキャラは削除するのではなく、必ず \`"tier": "-"\`、\`"buffType": "invalid"\` として heroes に収録してください（ツール側で乗り手一覧だけ自動非表示になります）。
