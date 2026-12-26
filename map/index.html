@@ -5750,12 +5750,22 @@
         const touchesTop = r.yTop <= 3;
         const touchesBot = r.yBot >= ch - 4;
         if (r.h >= medFullH * 0.72 && r.h <= medFullH * 1.28) {
-          // ドロップシャドウを除外済みの純粋なカード本体なので、垂直中央は厳密に 0.500！
+          // ドロップシャドウを除外済みの純粋なカード本体なので、垂直中央は厳密に 0.500
+          // 上端・下端にほんの数pxだけ見切れている場合は中央値高さから真の中心を補正
+          let trueCy = r.yTop + r.h * 0.500;
+          let fullH = r.h;
+          if (fullRuns.length >= 2 && touchesBot && !touchesTop && r.h < medFullH * 0.96) {
+            trueCy = r.yTop + medFullH * 0.500;
+            fullH = medFullH;
+          } else if (fullRuns.length >= 2 && touchesTop && !touchesBot && r.h < medFullH * 0.96) {
+            trueCy = (r.yBot - medFullH) + medFullH * 0.500;
+            fullH = medFullH;
+          }
           keptCards.push({
             yTop: r.yTop,
             yBot: r.yBot,
-            fullH: r.h,
-            trueCy: r.yTop + r.h * 0.500,
+            fullH,
+            trueCy,
             isClipped: false
           });
         } else if (fullRuns.length >= 2 && (touchesTop || touchesBot) && r.h >= medFullH * 0.55 && r.h < medFullH * 0.88) {
@@ -5938,7 +5948,7 @@
     }
 
     // 同一スクショ内の全アイコン座標を「行カード直接ロック検出（優先） ＋ 実測Blob検出（フォールバック）」で精密整列
-    function refineAndCropIconsForImage(imgEl, imgIdx, rawEntries) {
+    function refineAndCropIconsForImage(imgEl, imgIdx, rawEntries, preDetectedCardInfo = undefined) {
       const imgW = imgEl.naturalWidth || imgEl.width;
       const imgH = imgEl.naturalHeight || imgEl.height;
 
@@ -5954,7 +5964,7 @@
       if (withRect.length === 0) return withRect;
 
       // ★ 優先メソッド：Kingshotの行カード枠そのものをピクセル検出してアイコン位置を完全ロック
-      const cardInfo = detectRankingRowCards(imgEl);
+      const cardInfo = preDetectedCardInfo !== undefined ? preDetectedCardInfo : detectRankingRowCards(imgEl);
       ocrDetectedCardsByImgIdx[imgIdx] = cardInfo ? cardInfo.cards : [];
       if (cardInfo && cardInfo.cards.length > 0) {
         const { cards, cardWPx, medCardHPx, expectedCx, expectedSide } = cardInfo;
@@ -6382,7 +6392,14 @@
       }
     }
 
-    async function callGeminiVisionForRosterImage(apiKey, inlineImg, onStatus, rosterHints = []) {
+    async function callGeminiVisionForRosterImage(apiKey, inlineImg, onStatus, rosterHints = [], expectedRowCount = 0) {
+      const countHintBlock = expectedRowCount > 0
+        ? [
+            "",
+            `【行数チェック（超重要）】この画像にはおよそ ${expectedRowCount} 行のプレイヤー行が写っています（一番下の行も含みます）。必ず一番上から一番下まで1行も取りこぼさず出力してください。`
+          ].join("\n")
+        : "";
+
       const hintBlock = rosterHints.length > 0
         ? [
             "",
@@ -6407,8 +6424,9 @@
         "【ルール】",
         "1. name: プレイヤー名のみを1文字単位で極めて正確に転記（絵文字・記号・日本語・英字そのまま）。特に日本語の濁点（゛）・半濁点（゜：は/ば/ぱ・ほ/ぼ/ぽ等）と小書き文字（ゃゅょっぁぃぅぇぉャュョッ、例: しやこ/しゃこ・ほぽぱほぽほ・ぷよぽん等）の丸・点・文字サイズを絶対に混同しないでください。同盟タグ（例: [RBN]）や役職（R4/R5/盟主）、オンライン表示、順位番号は除外してください。",
         "2. power: 総力を半角整数で出力（カンマ除去。もし 12.3M / 450.2K / 1234万 等で省略表記されていれば整数に換算。読み取れない場合は 0）。",
-        "3. iconBox: そのプレイヤー行の左側にあるプロフィールアイコン（正方形または角丸の顔・アバター画像の内枠〜外枠）の座標を [ymin, xmin, ymax, xmax] の整数（0〜1000の正規化座標）で正確に指定してください。アイコンが上下端で見切れている行のみ null にしてください。",
-        "4. 上下端で名前が途中までしか見えず判読できない見切れ行や、ヘッダー・タブ・ボタンなどのUI要素は除外してください。",
+        "3. iconBox: そのプレイヤー行の左側にあるプロフィールアイコン（正方形または角丸の顔・アバター画像の内枠〜外枠）の座標を [ymin, xmin, ymax, xmax] の整数（0〜1000の正規化座標）で指定してください。上下端でアイコンがわずかに切れていても可能な限り座標を出力してください。",
+        "4. 【最下行の取りこぼし厳禁】画像の一番上や一番下にある行で、カードの枠線やアイコンの端がわずかに切れていても、プレイヤー名と総力が読める行は絶対に除外せず必ずすべて出力してください。ヘッダー・タブ・ボタンなどのUI要素や、名前自体が途中で完全に切れて読めない行のみ除外してください。",
+        countHintBlock,
         hintBlock
       ].join("\n");
 
@@ -7101,10 +7119,11 @@
         const splitChk = document.getElementById("ocrSplitHighResChk");
         const useSplit = splitChk ? !!splitChk.checked : true;
 
-        // 1) 全画像を読み込み、全スライスジョブを一括生成
+        // 1) 全画像を読み込み、カード行数を事前実測して全スライスジョブを一括生成
         ocrProgressBox.textContent = `全 ${ocrUploadedFiles.length} 枚の画像を準備中...`;
         const allJobs = [];
         const rawEntriesByImgIdx = [];
+        const cardInfoByImgIdx = [];
 
         for (let i = 0; i < ocrUploadedFiles.length; i++) {
           const item = ocrUploadedFiles[i];
@@ -7113,14 +7132,23 @@
           ocrLoadedImages.push(imgEl);
           rawEntriesByImgIdx.push([]);
 
+          const cardInfo = detectRankingRowCards(imgEl);
+          cardInfoByImgIdx.push(cardInfo);
+
           const slices = buildHighResSlicesForGemini(imgEl, useSplit);
           slices.forEach((sl, sIdx) => {
+            // このスライス内に名前・中心が収まっている検出カード数を事前カウント（AIの最下行取りこぼし防止ヒント）
+            let expectedRowCount = 0;
+            if (cardInfo && cardInfo.cards.length > 0) {
+              expectedRowCount = cardInfo.cards.filter((c) => c.cy >= sl.sy && c.cy <= sl.sy + sl.sh).length;
+            }
             allJobs.push({
               imgIdx,
               fileName: item.name,
               sliceIdx: sIdx,
               sliceCount: slices.length,
-              sl
+              sl,
+              expectedRowCount
             });
           });
         }
@@ -7146,7 +7174,8 @@
               apiKey,
               job.sl.inlineImg,
               (msg) => updateParallelProgress(`${tag}: ${msg}`),
-              rosterHints
+              rosterHints,
+              job.expectedRowCount
             );
             lastModelUsed = modelUsed;
             job.rows = rows;
@@ -7217,7 +7246,7 @@
         ocrProgressBox.textContent = `🖼️ アイコン自動整列＆枠スナップ中（${lastModelUsed}）...`;
 
         for (let imgIdx = 0; imgIdx < ocrLoadedImages.length; imgIdx++) {
-          const refined = refineAndCropIconsForImage(ocrLoadedImages[imgIdx], imgIdx, rawEntriesByImgIdx[imgIdx]);
+          const refined = refineAndCropIconsForImage(ocrLoadedImages[imgIdx], imgIdx, rawEntriesByImgIdx[imgIdx], cardInfoByImgIdx[imgIdx]);
           refined.forEach((entry) => {
             const norm = normalizeMemberNameKey(entry.name);
             const fKey = normalizeMemberNameFuzzy(entry.name);
