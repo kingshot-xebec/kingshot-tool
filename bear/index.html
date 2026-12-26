@@ -1252,6 +1252,7 @@
       <button type="button" id="btnViewPc" class="view-switch-btn" onclick="setViewMode('pc')" title="PC向けワイド表表示">💻 PC</button>
     </div>
     <span id="syncStatus" class="badge-sync offline">⚪ ローカル読込</span>
+    <button type="button" id="reloadPageBtn" class="btn-secondary" onclick="reloadBearPage()" title="ページを再読み込みして最新の状態に更新">🔄 再読込</button>
     <button class="btn-blue" onclick="openTierModal()">🏆 環境Tier表</button>
     <button class="btn-purple" onclick="openInspectModal()">📋 マスター確認・補正</button>
     <button class="btn-green" onclick="openDataModal()">📦 マスタ管理</button>
@@ -2526,6 +2527,11 @@
     if (st) userState.stance = st.value;
 
     localStorage.setItem(STORAGE_KEY, JSON.stringify(userState));
+  }
+
+  function reloadBearPage() {
+    showToast("🔄 最新状態へ再読み込み中...", "info");
+    setTimeout(() => window.location.reload(), 120);
   }
 
   function resetLocalUser() {

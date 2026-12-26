@@ -341,6 +341,7 @@
       </div>
       <div class="portal-header-right">
         <button id="pwaInstallBtn" type="button" class="install-btn">📲 アプリをインストール</button>
+        <button id="portalReloadBtn" type="button" class="portal-settings-btn" title="ページを再読み込みして最新の状態に更新">🔄 再読込</button>
         <button id="portalPlayfulSettingsBtn" type="button" class="portal-settings-btn">⚙️ 演出設定</button>
         <span id="portalFirebaseBadge" class="portal-badge">☁️ Firebase 共通設定連携</span>
       </div>
@@ -904,6 +905,14 @@
             }
             renderBattleArena();
           }
+        });
+      }
+
+      const portalReloadBtn = document.getElementById("portalReloadBtn");
+      if (portalReloadBtn) {
+        portalReloadBtn.addEventListener("click", function () {
+          window.RBNSuite.showToast("🔄 最新状態へ再読み込み中...", "info", 1400);
+          setTimeout(function () { window.location.reload(); }, 120);
         });
       }
 
