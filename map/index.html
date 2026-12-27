@@ -4242,12 +4242,13 @@
       const isSelectedPlaced = !!(selectedEnt && selectedEnt.x !== null && selectedEnt.y !== null);
 
       placeBtn.disabled = !isEditable || !selectedEmptyGridBase;
+      const typedName = itemNameInput.value.trim();
       if (activeDef.isExtraFacility && (!selectedEnt || selectedEnt.kind !== "facility")) {
         placeBtn.textContent = `新規「${activeDef.label}」配置`;
       } else if (selectedEnt) {
-        placeBtn.textContent = `「${selectedEnt.name || "無名"}」配置`;
+        placeBtn.textContent = `「${selectedEnt.name || "無名"}」を配置`;
       } else {
-        placeBtn.textContent = "選択位置に配置";
+        placeBtn.textContent = typedName ? `新規都市「${typedName}」を配置` : "新規都市を配置";
       }
 
       renameBtn.disabled = !isEditable || !selectedEnt;
@@ -4364,15 +4365,101 @@
           mapSelAvatar.classList.remove("show");
         }
         const gEmpty = gridToGame(selectedEmptyGridBase.x, selectedEmptyGridBase.y);
+        const activeDef = getActiveFacilityType();
         mapSelTitle.textContent = `📌 空きマス（X:${gEmpty.x}, Y:${gEmpty.y}）`;
-        mapSelSub.textContent = placeBtn.textContent || "選択位置に配置できます";
+        mapSelSub.textContent = selectedEnt
+          ? `選択中「${selectedEnt.name || "無名"}」をここへ配置できます`
+          : activeDef.isExtraFacility
+            ? `新規「${activeDef.label}（${activeDef.size}×${activeDef.size}）」を配置できます`
+            : "未配置メンバーを選ぶか、新規プレイヤー名を入力して都市（2×2）を配置できます";
         mapSelActions.innerHTML = "";
-        const pBtn = document.createElement("button");
-        pBtn.type = "button";
-        pBtn.className = "primary";
-        pBtn.textContent = `✅ ${placeBtn.textContent || "ここに配置"}`;
-        pBtn.addEventListener("click", () => placeBtn.click());
-        mapSelActions.appendChild(pBtn);
+
+        if (selectedEnt) {
+          const pBtn = document.createElement("button");
+          pBtn.type = "button";
+          pBtn.className = "primary";
+          pBtn.textContent = `✅ ${placeBtn.textContent || "ここに配置"}`;
+          pBtn.addEventListener("click", () => placeBtn.click());
+
+          const cancelSelBtn = document.createElement("button");
+          cancelSelBtn.type = "button";
+          cancelSelBtn.textContent = "選択解除";
+          cancelSelBtn.addEventListener("click", () => {
+            selectedTarget = null;
+            itemNameInput.value = "";
+            syncToolbar();
+            updateRowSelectionClasses();
+            render();
+          });
+          mapSelActions.append(pBtn, cancelSelBtn);
+        } else {
+          // 未配置メンバーから1タップで選んで配置（都市モード時）
+          if (!activeDef.isExtraFacility) {
+            const unplacedList = getOrderedMembers().filter(
+              (m) => String(m.name || "").trim() !== "" && (m.x === null || m.y === null)
+            );
+            if (unplacedList.length > 0) {
+              const unSel = document.createElement("select");
+              unSel.style.cssText = "padding:4px 7px; font-size:11.5px; max-width:175px;";
+              const ph = document.createElement("option");
+              ph.value = "";
+              ph.textContent = `未配置から選択 (${unplacedList.length}名)`;
+              unSel.appendChild(ph);
+              unplacedList.forEach((m) => {
+                const rankIdx = orderedMemberIds.indexOf(m.id);
+                const opt = document.createElement("option");
+                opt.value = String(m.id);
+                opt.textContent = `${rankIdx >= 0 ? (rankIdx + 1) + "位 " : ""}${m.name}`;
+                unSel.appendChild(opt);
+              });
+              unSel.addEventListener("change", () => {
+                const mid = Number(unSel.value);
+                if (!mid) return;
+                const m = members.find((item) => item.id === mid);
+                if (!m) return;
+                selectedTarget = { kind: "member", id: m.id };
+                facilityTypeSelect.value = "city";
+                itemNameInput.value = m.name;
+                syncToolbar();
+                updateRowSelectionClasses();
+                render();
+              });
+              mapSelActions.appendChild(unSel);
+            }
+          }
+
+          const quickInp = document.createElement("input");
+          quickInp.id = "mapSelQuickNameInput";
+          quickInp.type = "text";
+          quickInp.value = itemNameInput.value;
+          quickInp.placeholder = activeDef.isExtraFacility ? `${activeDef.label}名（省略可）` : "新規プレイヤー名を入力";
+          quickInp.style.cssText = "padding:4px 8px; font-size:11.5px; width:145px;";
+
+          const pBtn = document.createElement("button");
+          pBtn.id = "mapSelQuickPlaceBtn";
+          pBtn.type = "button";
+          pBtn.className = "primary";
+          pBtn.textContent = `✅ ${placeBtn.textContent || "ここに配置"}`;
+
+          quickInp.addEventListener("input", () => {
+            itemNameInput.value = quickInp.value;
+            const v = quickInp.value.trim();
+            if (!activeDef.isExtraFacility) {
+              placeBtn.textContent = v ? `新規都市「${v}」を配置` : "新規都市を配置";
+              pBtn.textContent = `✅ ${placeBtn.textContent}`;
+            }
+          });
+          quickInp.addEventListener("keydown", (e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              placeBtn.click();
+            }
+          });
+          pBtn.addEventListener("click", () => placeBtn.click());
+
+          mapSelActions.append(quickInp, pBtn);
+        }
+
         mapSelectionCard.classList.add("show");
         document.body.classList.add("has-selection-card");
       } else {
@@ -4648,13 +4735,35 @@
       persistChanges();
     });
 
+    itemNameInput.addEventListener("input", () => {
+      if (!isEditable) return;
+      const quickInp = document.getElementById("mapSelQuickNameInput");
+      if (quickInp && document.activeElement !== quickInp) {
+        quickInp.value = itemNameInput.value;
+      }
+      const selectedEnt = getSelectedEntity();
+      const activeDef = getActiveFacilityType();
+      if (!selectedEnt && !activeDef.isExtraFacility) {
+        const v = itemNameInput.value.trim();
+        placeBtn.textContent = v ? `新規都市「${v}」を配置` : "新規都市を配置";
+        const qpBtn = document.getElementById("mapSelQuickPlaceBtn");
+        if (qpBtn) qpBtn.textContent = `✅ ${placeBtn.textContent}`;
+      }
+    });
+
     placeBtn.addEventListener("click", () => {
       if (!isEditable || !selectedEmptyGridBase) return;
       const activeDef = getActiveFacilityType();
       const selectedEnt = getSelectedEntity();
+      const rawName = itemNameInput.value.trim();
 
+      // 1) 新規追加施設（同盟本部・熊罠・同盟旗・大型採集場・名誉建築）
       if (activeDef.isExtraFacility && (!selectedEnt || selectedEnt.kind !== "facility")) {
-        const rawName = itemNameInput.value.trim();
+        const check = canPlaceAt(selectedEmptyGridBase.x, selectedEmptyGridBase.y, activeDef.size, null);
+        if (!check.ok) {
+          RBNSuite.showToast(`⚠️ ${check.reason}`, "error", 2600);
+          return;
+        }
         const name = rawName || `${activeDef.label}${nextFacilityId}`;
         const newFac = {
           id: nextFacilityId++,
@@ -4666,26 +4775,102 @@
         facilities.push(newFac);
         selectedTarget = { kind: "facility", id: newFac.id };
         selectedEmptyGridBase = null;
-        itemNameInput.value = "";
+        itemNameInput.value = newFac.name;
         renderRoster();
         syncToolbar();
         render();
         persistChanges();
+        RBNSuite.showToast(`✅ ${activeDef.label}「${newFac.name}」を配置しました`, "ok", 2000);
         return;
       }
 
-      if (!selectedEnt) return;
-      const rawName = itemNameInput.value.trim();
+      // 2) 未選択状態で「都市（2×2）」をマップから新規登録＆配置
+      if (!selectedEnt) {
+        const check = canPlaceAt(selectedEmptyGridBase.x, selectedEmptyGridBase.y, FACILITY_TYPES.city.size, null);
+        if (!check.ok) {
+          RBNSuite.showToast(`⚠️ ${check.reason}`, "error", 2600);
+          return;
+        }
+        if (!rawName) {
+          const quickInp = document.getElementById("mapSelQuickNameInput");
+          if (quickInp) quickInp.focus();
+          else itemNameInput.focus();
+          RBNSuite.showToast("✏️ プレイヤー名を入力するか、未配置リストから選択してください", "info", 2600);
+          return;
+        }
+
+        // すでに名簿にいる同名の未配置メンバーがいれば重複作成せずその人を配置
+        const normInput = rawName.normalize("NFKC").replace(/\s+/g, " ").trim().toLowerCase();
+        const existingUnplaced = members.find(
+          (m) =>
+            String(m.name || "").normalize("NFKC").replace(/\s+/g, " ").trim().toLowerCase() === normInput &&
+            (m.x === null || m.y === null)
+        );
+        if (existingUnplaced) {
+          existingUnplaced.type = "city";
+          existingUnplaced.x = selectedEmptyGridBase.x;
+          existingUnplaced.y = selectedEmptyGridBase.y;
+          selectedTarget = { kind: "member", id: existingUnplaced.id };
+          selectedEmptyGridBase = null;
+          itemNameInput.value = existingUnplaced.name;
+          syncEntityCoordInputs("member", existingUnplaced.id, existingUnplaced.x, existingUnplaced.y);
+          syncToolbar();
+          updateRowSelectionClasses();
+          render();
+          persistChanges();
+          RBNSuite.showToast(`✅ 既存メンバー「${existingUnplaced.name}」を配置しました`, "ok", 2200);
+          return;
+        }
+
+        // 名簿の空き枠（名前が空のスロット）を探して新規登録＋配置
+        const emptySlot =
+          members.find((m) => String(m.name || "").trim() === "" && m.x === null && m.y === null) ||
+          members.find((m) => String(m.name || "").trim() === "");
+        if (!emptySlot) {
+          RBNSuite.showToast(`⚠️ 名簿（上限${ROSTER_LIMIT}名）に空き枠がありません`, "error", 3000);
+          return;
+        }
+
+        emptySlot.name = rawName;
+        emptySlot.power = Number(emptySlot.power) || 0;
+        emptySlot.type = "city";
+        emptySlot.x = selectedEmptyGridBase.x;
+        emptySlot.y = selectedEmptyGridBase.y;
+
+        resortByPower();
+        selectedTarget = { kind: "member", id: emptySlot.id };
+        selectedEmptyGridBase = null;
+        itemNameInput.value = emptySlot.name;
+        renderRoster();
+        syncToolbar();
+        render();
+        persistChanges();
+        RBNSuite.showToast(`✅ 新規都市「${emptySlot.name}」を名簿へ登録・配置しました`, "ok", 2400);
+        return;
+      }
+
+      // 3) すでに選択中のメンバー／施設を指定マスへ配置
+      const placeType =
+        selectedEnt.kind === "facility"
+          ? (activeDef.isExtraFacility ? facilityTypeSelect.value : selectedEnt.type)
+          : "city";
+      const placeSize = (FACILITY_TYPES[placeType] || FACILITY_TYPES.city).size;
+      const check = canPlaceAt(selectedEmptyGridBase.x, selectedEmptyGridBase.y, placeSize, selectedTarget);
+      if (!check.ok) {
+        RBNSuite.showToast(`⚠️ ${check.reason}`, "error", 2600);
+        return;
+      }
 
       if (selectedEnt.kind === "facility") {
         const targetF = facilities.find((f) => f.id === selectedEnt.id);
         if (!targetF) return;
         if (rawName) targetF.name = rawName;
-        targetF.type = activeDef.isExtraFacility ? facilityTypeSelect.value : targetF.type;
+        targetF.type = placeType;
         targetF.x = selectedEmptyGridBase.x;
         targetF.y = selectedEmptyGridBase.y;
         selectedEmptyGridBase = null;
         renderRoster();
+        RBNSuite.showToast(`✅ 「${targetF.name}」を配置しました`, "ok", 2000);
       } else {
         const targetM = members.find((m) => m.id === selectedEnt.id);
         if (!targetM) return;
@@ -4693,11 +4878,12 @@
           targetM.name = rawName;
           syncEntityNameInput("member", targetM.id, targetM.name);
         }
-        targetM.type = activeDef.isExtraFacility ? "city" : facilityTypeSelect.value;
+        targetM.type = "city";
         targetM.x = selectedEmptyGridBase.x;
         targetM.y = selectedEmptyGridBase.y;
         selectedEmptyGridBase = null;
         syncEntityCoordInputs("member", targetM.id, targetM.x, targetM.y);
+        RBNSuite.showToast(`✅ 「${targetM.name || "メンバー"}」を配置しました`, "ok", 2000);
       }
 
       syncToolbar();
@@ -4929,7 +5115,15 @@
         facilityTypeSelect.value = hitEnt.type;
         itemNameInput.value = hitEnt.name;
       } else {
-        selectedTarget = null;
+        // 未配置メンバー／施設を選択中なら選択を維持してそのまま空きマス配置できるようにする
+        const prevSel = getSelectedEntity();
+        const keepUnplaced = isEditable && prevSel && (prevSel.x === null || prevSel.y === null);
+        if (!keepUnplaced) {
+          if (prevSel && itemNameInput.value.trim() === String(prevSel.name || "").trim()) {
+            itemNameInput.value = "";
+          }
+          selectedTarget = null;
+        }
         selectedEmptyGridBase = { x, y };
         isMoveMode = false;
       }
