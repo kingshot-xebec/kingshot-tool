@@ -1835,6 +1835,78 @@
 途中で燃えて離脱した城からは引き上げ、別の城へ送り直すと無駄がありません。
 
 全員で高ポイント目指して頑張りましょう！`
+    },
+    {
+      id: 'tpl_bear_hunt_short',
+      category: 'イベント告知',
+      title: '巨熊狩猟（ベアハント）短縮版',
+      body: `【巨熊狩猟まもなく開始！】
+①主将（集結主）：最強編成で出撃。
+②乗り手（参加者）：左端は攻撃・殺傷力UP系のみ！
+◎チェンコ/インウー/あまね/アマデウス/マーゴ等
+×NG：防御・軽減系やスキル重複キャラ
+③兵種：弓兵メインで詰めてOK（歩・騎は少なめ）。
+高ダメ目指して全員で回しましょう！`
+    },
+    {
+      id: 'tpl_viking_chat_short',
+      category: 'イベント告知',
+      title: 'バイキングの略奪（チャット短縮版）',
+      body: `【バイキング立ち回り】
+①兵の出し方：自城は[弓兵のみ]残し、歩兵・騎兵は全部援軍へ！余ったら小分けで空き城に分散。
+②援軍先：オフラインや空き城を優先（強い援軍が密集してる城は避ける）
+③左端ヒーロー：攻撃・殺傷アップ系を配置！
+◎チェンコ/インウー/あまね/アマデウス/マーゴ
+×NG：ハワード/ゴードン/ファハド/エリック
+④10・20波の本部も同じ左端ヒーローで歩・騎を送ってください！`
+    },
+    {
+      id: 'tpl_viking_board_ultra_short',
+      category: 'イベント告知',
+      title: 'バイキングの略奪（告知ボード超短縮版）',
+      body: `バイキングは自城[弓兵のみ]残し、歩・騎は全部空き城へ！左端ヒーローはチェンコ/インウー/あまね/マーゴ等の火力系（耐久系NG）。詳細は同盟メールを確認！`
+    },
+    {
+      id: 'tpl_gold_blade_short',
+      category: 'イベント告知',
+      title: '黄金と巨刃（情報温存）短縮版',
+      body: `【明日は黄金と巨刃！情報温存のコツ】
+月曜9:00開始時に最大量を回収するため、前日は以下でお願いします！
+・日曜9:00分→通常通りクリア＆回収OK
+・日曜17:00分→クリアだけして[報酬回収しない]
+・日曜1:00分→[完全スルー]（触らず放置）
+月曜9:00以降にまとめて回収・消化しましょう！`
+    },
+    {
+      id: 'tpl_alliance_mobilization_short',
+      category: 'イベント告知',
+      title: '同盟総動員（短縮版）',
+      body: `【同盟総動員 立ち回り】
+①全員「自分が達成しやすい専用任務」や「高ポイント任務」を優先してください。
+②不要な低ポイント任務はR4/R5が更新するので遠慮なく言ってください！
+③最終日まで残す必要はないので、行軍・加速・採集など計画的に回して全体報酬を全部取り切りましょう！`
+    },
+    {
+      id: 'tpl_prep_phase_short',
+      category: 'イベント告知',
+      title: '至高領主・最強王国（準備フェーズ）短縮版',
+      body: `【準備フェーズ開始！温存＆消化ルール】
+毎日お題が変わります。フライング消費に注意！
+・加速/欠片/強化素材/宝石は[対象日の開始後]に一気に放出してください。
+・前日17:00の情報ミッションはクリア止め、1:00はスルー推奨。
+対象日の任務をこなしてポイント＆個人報酬を最大化しましょう！`
+    },
+    {
+      id: 'tpl_pvp_garrison_rally_short',
+      category: 'ルール・案内',
+      title: '対人戦（駐屯・集結）ルール短縮版',
+      body: `【対人戦（駐屯・集結）のルール】
+熊・バイキングと左端ヒーローが逆になるので注意！
+■ 攻撃（集結の乗り手）
+左端：チェンコ/インウー/あまね/マーゴ等の火力系
+■ 防衛（施設・城の駐屯）
+左端：ハワード/ゴードン/ファハド/エリック等の耐久・軽減系
+右2枠は誰でもOK。指示に従って集結・駐屯をお願いします！`
     }
   ];
 
@@ -2018,6 +2090,7 @@
   let phaseList = [...DEFAULT_PRESET_PHASES];
   let referenceCharts = JSON.parse(JSON.stringify(DEFAULT_REFERENCE_CHARTS));
   let noticeTemplates = JSON.parse(JSON.stringify(DEFAULT_NOTICE_TEMPLATES));
+  let deletedDefaultTemplateIds = [];
   let availableModelsList = [...FALLBACK_DEFAULT_MODELS];
 
   let selectedEvents = new Set();
@@ -2163,11 +2236,32 @@
     });
   });
 
+  function mergeMissingDefaultTemplates(targetList, deletedIds = []) {
+    const list = Array.isArray(targetList) ? targetList : [];
+    const existingIds = new Set(list.map((t) => t && t.id).filter(Boolean));
+    const existingTitles = new Set(list.map((t) => String((t && t.title) || '').trim()).filter(Boolean));
+    const deletedSet = new Set(Array.isArray(deletedIds) ? deletedIds : []);
+    let addedCount = 0;
+
+    DEFAULT_NOTICE_TEMPLATES.forEach((defTpl) => {
+      const defTitle = String(defTpl.title || '').trim();
+      if (deletedSet.has(defTpl.id)) return;
+      if (existingIds.has(defTpl.id) || (defTitle && existingTitles.has(defTitle))) return;
+      list.push(JSON.parse(JSON.stringify(defTpl)));
+      existingIds.add(defTpl.id);
+      if (defTitle) existingTitles.add(defTitle);
+      addedCount++;
+    });
+
+    return { list, addedCount };
+  }
+
   async function persistListsAndCharts() {
     localStorage.setItem('ks_custom_event_list', JSON.stringify(eventList));
     localStorage.setItem('ks_custom_phase_list', JSON.stringify(phaseList));
     localStorage.setItem('ks_reference_charts_v2', JSON.stringify(referenceCharts));
     localStorage.setItem('ks_notice_templates_v1', JSON.stringify(noticeTemplates));
+    localStorage.setItem('ks_deleted_default_tpl_ids_v1', JSON.stringify(deletedDefaultTemplateIds));
 
     const baseUrl = getFirebaseBaseUrl();
     if (!baseUrl) return;
@@ -2180,6 +2274,7 @@
           phaseList: phaseList,
           referenceCharts: referenceCharts,
           noticeTemplates: noticeTemplates,
+          deletedDefaultTemplateIds: deletedDefaultTemplateIds,
           updatedAt: Date.now()
         })
       });
@@ -2693,6 +2788,9 @@
 
         box.querySelector('.del-tpl-btn').addEventListener('click', async () => {
           if (!confirm(`「${tpl.title || 'このテンプレート'}」を削除しますか？`)) return;
+          if (DEFAULT_NOTICE_TEMPLATES.some((d) => d.id === tpl.id) && !deletedDefaultTemplateIds.includes(tpl.id)) {
+            deletedDefaultTemplateIds.push(tpl.id);
+          }
           noticeTemplates.splice(idx, 1);
           editingTemplateIds.delete(tpl.id);
           await persistListsAndCharts();
@@ -2797,20 +2895,17 @@
 
   if (resetTemplatesBtn) {
     resetTemplatesBtn.addEventListener('click', async () => {
-      let added = 0;
-      DEFAULT_NOTICE_TEMPLATES.forEach((defTpl) => {
-        if (!noticeTemplates.some((t) => t.id === defTpl.id)) {
-          noticeTemplates.push(JSON.parse(JSON.stringify(defTpl)));
-          added++;
-        }
-      });
-      if (added === 0) {
+      const prevDelLen = deletedDefaultTemplateIds.length;
+      deletedDefaultTemplateIds = [];
+      const { list, addedCount } = mergeMissingDefaultTemplates(noticeTemplates, []);
+      noticeTemplates = list;
+      if (addedCount === 0 && prevDelLen === 0) {
         RBNSuite.showToast('既定の告知テンプレートはすべて登録済みです', 'info', 2000);
         return;
       }
       await persistListsAndCharts();
       renderNoticeTemplates();
-      RBNSuite.showToast(`✅ 既定テンプレート ${added}件 を復元しました`, 'ok', 2200);
+      RBNSuite.showToast(`✅ 未登録の既定テンプレート ${addedCount}件 を復元しました`, 'ok', 2200);
     });
   }
 
@@ -3071,9 +3166,17 @@
             referenceCharts = cfg.referenceCharts;
             localStorage.setItem('ks_reference_charts_v2', JSON.stringify(referenceCharts));
           }
+          if (Array.isArray(cfg.deletedDefaultTemplateIds)) {
+            deletedDefaultTemplateIds = cfg.deletedDefaultTemplateIds;
+            localStorage.setItem('ks_deleted_default_tpl_ids_v1', JSON.stringify(deletedDefaultTemplateIds));
+          }
           if (Array.isArray(cfg.noticeTemplates)) {
-            noticeTemplates = cfg.noticeTemplates;
+            const mergedRes = mergeMissingDefaultTemplates(cfg.noticeTemplates, deletedDefaultTemplateIds);
+            noticeTemplates = mergedRes.list;
             localStorage.setItem('ks_notice_templates_v1', JSON.stringify(noticeTemplates));
+            if (mergedRes.addedCount > 0) {
+              persistListsAndCharts();
+            }
           }
           syncSharedStorageAndLinks();
           renderManualChips();
@@ -3440,12 +3543,24 @@
       } catch {}
     }
 
+    const savedDeletedTplIdsRaw = localStorage.getItem('ks_deleted_default_tpl_ids_v1');
+    if (savedDeletedTplIdsRaw) {
+      try {
+        const parsedDel = JSON.parse(savedDeletedTplIdsRaw);
+        if (Array.isArray(parsedDel)) {
+          deletedDefaultTemplateIds = parsedDel;
+        }
+      } catch {}
+    }
+
     const savedTemplatesRaw = localStorage.getItem('ks_notice_templates_v1');
     if (savedTemplatesRaw) {
       try {
         const parsedTemplates = JSON.parse(savedTemplatesRaw);
-        if (Array.isArray(parsedTemplates) && parsedTemplates.length > 0) {
-          noticeTemplates = parsedTemplates;
+        if (Array.isArray(parsedTemplates)) {
+          const mergedLocal = mergeMissingDefaultTemplates(parsedTemplates, deletedDefaultTemplateIds);
+          noticeTemplates = mergedLocal.list;
+          localStorage.setItem('ks_notice_templates_v1', JSON.stringify(noticeTemplates));
         }
       } catch {}
     }
@@ -3541,6 +3656,7 @@
       phaseList: phaseList,
       referenceCharts: referenceCharts,
       noticeTemplates: noticeTemplates,
+      deletedDefaultTemplateIds: deletedDefaultTemplateIds,
       updatedAt: Date.now()
     });
 
