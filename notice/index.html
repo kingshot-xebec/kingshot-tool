@@ -2809,6 +2809,7 @@
               <button type="button" class="mini-btn success copy-tpl-btn">📋 コピー</button>
               <button type="button" class="mini-btn primary load-tpl-btn" title="通知作成タブのエディタに読み込んで編集">📝 エディタ読込</button>
               <button type="button" class="mini-btn append-tpl-btn" title="通知作成タブの現在の文章の末尾に追記">＋ 末尾追記</button>
+              <button type="button" class="mini-btn move-to-chart-btn" title="この項目を『📅 早見表』タブへ移動">➡️ 早見表へ移動</button>
               <button type="button" class="mini-btn move-up-tpl-btn" title="上へ移動" ${idx === 0 ? 'disabled style="opacity:0.4;"' : ''}>▲</button>
               <button type="button" class="mini-btn move-dn-tpl-btn" title="下へ移動" ${idx === noticeTemplates.length - 1 ? 'disabled style="opacity:0.4;"' : ''}>▼</button>
               <button type="button" class="mini-btn edit-tpl-btn">✏️ 編集</button>
@@ -2848,6 +2849,25 @@
           navTabs[0].click();
           showStatus(`告知テンプレ「${tpl.title}」をエディタ末尾へ追記しました。`, 'ok');
           RBNSuite.showToast(`＋ 「${tpl.title}」を末尾へ追記しました`, 'ok', 2000);
+        });
+
+        box.querySelector('.move-to-chart-btn').addEventListener('click', async () => {
+          if (!confirm(`「${tpl.title || 'このテンプレート'}」を告知テンプレから「📅 早見表」タブへ移動しますか？`)) return;
+          if (DEFAULT_NOTICE_TEMPLATES.some((d) => d.id === tpl.id) && !deletedDefaultTemplateIds.includes(tpl.id)) {
+            deletedDefaultTemplateIds.push(tpl.id);
+          }
+          const movedChart = {
+            id: 'chart_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
+            title: tpl.title || '移動した早見表',
+            rawText: bodyText
+          };
+          referenceCharts.unshift(movedChart);
+          noticeTemplates.splice(idx, 1);
+          editingTemplateIds.delete(tpl.id);
+          await persistListsAndCharts();
+          renderNoticeTemplates();
+          renderReferenceCharts();
+          RBNSuite.showToast(`➡️ 「${movedChart.title}」を早見表へ移動しました`, 'ok', 2800);
         });
 
         box.querySelector('.move-up-tpl-btn').addEventListener('click', async () => {
