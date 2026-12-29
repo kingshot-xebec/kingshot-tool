@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>RBN 同盟通知ジェネレーター v6.9</title>
+  <title>RBN 同盟通知ジェネレーター v7.0</title>
   <link rel="manifest" href="./manifest.webmanifest">
   <meta name="theme-color" content="#0f172a">
   <meta name="mobile-web-app-capable" content="yes">
@@ -190,13 +190,17 @@
 
     .nav-tabs {
       display: grid;
-      grid-template-columns: repeat(5, 1fr);
+      grid-template-columns: repeat(6, 1fr);
       gap: 4px;
       background: var(--card-bg);
       padding: 4px;
       border-radius: 10px;
       border: 1px solid var(--border-color);
       margin-bottom: 14px;
+    }
+
+    body.view-mobile .nav-tabs {
+      grid-template-columns: repeat(3, 1fr);
     }
 
     .nav-tab {
@@ -826,6 +830,100 @@
       overflow-x: auto;
     }
 
+    /* 告知文テンプレート専用スタイル */
+    .tpl-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+      padding: 9px 10px;
+      background: var(--bg-color);
+      border: 1px solid var(--border-color);
+      border-radius: 8px;
+    }
+    .tpl-cat-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+    }
+    .tpl-cat-pill {
+      background: var(--card-bg);
+      border: 1px solid var(--border-color);
+      color: var(--text-muted);
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.76rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .tpl-cat-pill.active {
+      background: rgba(56, 189, 248, 0.2);
+      border-color: var(--blue);
+      color: #e0f2fe;
+    }
+    .tpl-search-input {
+      width: 190px !important;
+      padding: 5px 9px !important;
+      font-size: 0.8rem !important;
+    }
+    body.view-mobile .tpl-search-input {
+      width: 100% !important;
+      font-size: 16px !important;
+    }
+    .tpl-box {
+      background: var(--bg-color);
+      border: 1px solid var(--border-color);
+      border-radius: 9px;
+      padding: 12px;
+      margin-bottom: 12px;
+    }
+    .tpl-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 8px;
+    }
+    .tpl-title-wrap {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      flex-wrap: wrap;
+    }
+    .tpl-cat-badge {
+      font-size: 0.7rem;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: rgba(245, 158, 11, 0.18);
+      border: 1px solid rgba(245, 158, 11, 0.45);
+      color: #fde68a;
+      white-space: nowrap;
+    }
+    .tpl-char-meta {
+      font-size: 0.72rem;
+      color: var(--text-muted);
+    }
+    .tpl-body-view {
+      font-size: 0.85rem;
+      line-height: 1.62;
+      white-space: pre-wrap;
+      word-break: break-word;
+      background: var(--surface);
+      border: 1px solid var(--border-color);
+      border-radius: 7px;
+      padding: 11px 12px;
+      color: #e5e7eb;
+    }
+    .tpl-editor {
+      font-size: 0.86rem;
+      line-height: 1.6;
+      margin-bottom: 8px;
+    }
+
     #paste-zone {
       border: 2px dashed #475569;
       border-radius: 8px;
@@ -1217,7 +1315,7 @@
         <a class="rbn-top-link" href="../rally/" title="RBN 同時着弾タイマーを開く">⏱️ 同時着弾</a>
         <a class="rbn-top-link" href="../squad/" title="RBN イベント班分け・出欠ボードを開く">⚔️ 班分け</a>
       </nav>
-      <h1>📢 RBN 同盟通知ジェネレーター <span class="ver-badge">v6.9</span></h1>
+      <h1>📢 RBN 同盟通知ジェネレーター <span class="ver-badge">v7.0</span></h1>
     </div>
     <div class="header-right">
       <div class="view-toggle-group" title="表示レイアウトの切り替え">
@@ -1231,6 +1329,7 @@
 
   <nav class="nav-tabs">
     <button type="button" class="nav-tab active" data-tab="create">✏️ 通知作成</button>
+    <button type="button" class="nav-tab" data-tab="templates">📋 告知テンプレ</button>
     <button type="button" class="nav-tab" data-tab="charts">📅 早見表</button>
     <button type="button" class="nav-tab" data-tab="history">📚 履歴</button>
     <button type="button" class="nav-tab" data-tab="ratio">📊 比率</button>
@@ -1418,7 +1517,36 @@
     </div>
   </div>
 
-  <!-- 2. 早見表タブ -->
+  <!-- 2. 告知文テンプレートタブ -->
+  <div id="tab-templates" class="tab-pane">
+    <div class="card">
+      <div class="card-title">
+        <span>📋 告知文テンプレート集（イベント前案内・ルール定型文）</span>
+        <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+          <button type="button" class="mini-btn primary" id="add-template-btn">＋ テンプレを追加</button>
+          <button type="button" class="mini-btn" id="reset-templates-btn">既定テンプレを追加復元</button>
+        </div>
+      </div>
+      <p style="font-size: 0.82rem; color: var(--text-muted); margin-bottom: 10px;">
+        バイキング前の立ち回り告知や各種ルール案内など、早見表以外の定型告知文をまとめて管理できます（編集・追加するとFirebase経由で全端末・共有メンバーへ自動同期）。<br>
+        ※ いま「📅 早見表」タブに混ぜて登録している文章も、早見表側の <strong>「➡️ 告知テンプレへ移動」</strong> ボタンでワンタップ移動できます。
+      </p>
+
+      <div class="tpl-toolbar">
+        <div id="tpl-cat-pills" class="tpl-cat-pills">
+          <button type="button" class="tpl-cat-pill active" data-cat="all">すべて</button>
+          <button type="button" class="tpl-cat-pill" data-cat="イベント告知">イベント告知</button>
+          <button type="button" class="tpl-cat-pill" data-cat="ルール・案内">ルール・案内</button>
+          <button type="button" class="tpl-cat-pill" data-cat="募集・その他">募集・その他</button>
+        </div>
+        <input type="text" id="tpl-search-input" class="tpl-search-input" placeholder="🔍 キーワード検索...">
+      </div>
+
+      <div id="templates-list-container"></div>
+    </div>
+  </div>
+
+  <!-- 3. 早見表タブ -->
   <div id="tab-charts" class="tab-pane">
     <div class="card">
       <div class="card-title">
@@ -1671,6 +1799,45 @@
     '課金'
   ];
 
+  const TEMPLATE_CATEGORIES = ['イベント告知', 'ルール・案内', '募集・その他'];
+
+  const DEFAULT_NOTICE_TEMPLATES = [
+    {
+      id: 'tpl_viking_raid',
+      category: 'イベント告知',
+      title: 'バイキングの略奪 立ち回り・援軍ルール',
+      body: `【バイキングの略奪 立ち回り・援軍ルール】
+
+ポイントを最大化するため、以下のルールで協力をお願いします！
+
+■ 1. 自城から兵を出すルール
+・【歩兵・騎兵】はすべて援軍に出し、自城は【弓兵のみ】残してください。
+※バイキングは「歩兵＞騎兵＞弓兵」の順でキル（ポイント）が入ります。
+※兵が余ってきたら、歩兵のみ・騎兵のみで小分けにして複数の城へ分散させてください。
+※枠が余るなら英雄なしや弓兵を空き城に送ってもOKです。
+
+■ 2. 援軍を送る先
+・なるべく「オフライン勢」や「兵を出して空にしている城」を優先して送ってください。
+・すでに強い援軍がぎっしり詰まっている城は避けると、キルを取り合わず全員のポイントが伸びます。
+
+■ 3. 援軍（ジョイナー）の左端ヒーロー
+左端（1体目）の遠征第1スキルのみ適用されます。
+バイキングは火力で倒し切るイベントのため【攻撃・殺傷力アップ系】を左端に置いてください。
+
+◎ 推奨：チェンコ / インウー / あまね / アマデウス / マーゴ
+○ 次点：ヒルデ など
+× NG（左端）：ハワード / ゴードン / ファハド / エリック 等の耐久・軽減系
+
+※右2枠（2・3体目）は兵の収容枠を増やすだけなので誰でもOKです。
+
+■ 4. 第10波・第20波（同盟本部）
+本部の防衛も同様に、攻撃・殺傷力系ヒーローを左端に置いて歩兵・騎兵を送ってください。
+途中で燃えて離脱した城からは引き上げ、別の城へ送り直すと無駄がありません。
+
+全員で高ポイント目指して頑張りましょう！`
+    }
+  ];
+
   const DEFAULT_REFERENCE_CHARTS = [
     {
       id: 'chart_kvk',
@@ -1817,6 +1984,12 @@
   const manualClosingText = document.getElementById('manual-closing-text');
   const buildManualBtn = document.getElementById('build-manual-btn');
 
+  const templatesListContainer = document.getElementById('templates-list-container');
+  const addTemplateBtn = document.getElementById('add-template-btn');
+  const resetTemplatesBtn = document.getElementById('reset-templates-btn');
+  const tplCatPills = document.getElementById('tpl-cat-pills');
+  const tplSearchInput = document.getElementById('tpl-search-input');
+
   const chartsListContainer = document.getElementById('charts-list-container');
   const toggleRawChartsBtn = document.getElementById('toggle-raw-charts-btn');
   const addChartBtn = document.getElementById('add-chart-btn');
@@ -1844,6 +2017,7 @@
   let eventList = [...DEFAULT_PRESET_EVENTS];
   let phaseList = [...DEFAULT_PRESET_PHASES];
   let referenceCharts = JSON.parse(JSON.stringify(DEFAULT_REFERENCE_CHARTS));
+  let noticeTemplates = JSON.parse(JSON.stringify(DEFAULT_NOTICE_TEMPLATES));
   let availableModelsList = [...FALLBACK_DEFAULT_MODELS];
 
   let selectedEvents = new Set();
@@ -1851,6 +2025,9 @@
   let isEventEditMode = false;
   let isPhaseEditMode = false;
   let editingChartIds = new Set();
+  let editingTemplateIds = new Set();
+  let tplActiveCategory = 'all';
+  let tplSearchQuery = '';
   let showRawChartsMode = false;
 
   let controlState = {
@@ -1969,6 +2146,8 @@
         renderHistoryList();
       } else if (tab.dataset.tab === 'charts') {
         renderReferenceCharts();
+      } else if (tab.dataset.tab === 'templates') {
+        renderNoticeTemplates();
       }
     });
   });
@@ -1988,6 +2167,7 @@
     localStorage.setItem('ks_custom_event_list', JSON.stringify(eventList));
     localStorage.setItem('ks_custom_phase_list', JSON.stringify(phaseList));
     localStorage.setItem('ks_reference_charts_v2', JSON.stringify(referenceCharts));
+    localStorage.setItem('ks_notice_templates_v1', JSON.stringify(noticeTemplates));
 
     const baseUrl = getFirebaseBaseUrl();
     if (!baseUrl) return;
@@ -1999,6 +2179,7 @@
           eventList: eventList,
           phaseList: phaseList,
           referenceCharts: referenceCharts,
+          noticeTemplates: noticeTemplates,
           updatedAt: Date.now()
         })
       });
@@ -2357,6 +2538,7 @@
             <span class="chart-title"></span>
             <div class="chart-actions">
               <button type="button" class="mini-btn success copy-chart-btn">📋 ゲーム用現物をコピー</button>
+              <button type="button" class="mini-btn move-to-tpl-btn" title="早見表以外の告知文を『告知テンプレ』タブへ移動">➡️ 告知テンプレへ移動</button>
               <button type="button" class="mini-btn edit-chart-btn">✏️ 編集する</button>
             </div>
           </div>
@@ -2375,6 +2557,23 @@
           setTimeout(() => {
             copyBtn.textContent = orig;
           }, 1800);
+        });
+
+        box.querySelector('.move-to-tpl-btn').addEventListener('click', async () => {
+          if (!confirm(`「${chart.title}」を早見表から「📋 告知テンプレ」タブへ移動しますか？`)) return;
+          const movedTpl = {
+            id: 'tpl_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
+            category: 'イベント告知',
+            title: chart.title || '移動した告知テンプレート',
+            body: rawContent
+          };
+          noticeTemplates.unshift(movedTpl);
+          referenceCharts.splice(idx, 1);
+          editingChartIds.delete(chart.id);
+          await persistListsAndCharts();
+          renderReferenceCharts();
+          renderNoticeTemplates();
+          RBNSuite.showToast(`➡️ 「${movedTpl.title}」を告知テンプレへ移動しました`, 'ok', 2800);
         });
 
         box.querySelector('.edit-chart-btn').addEventListener('click', () => {
@@ -2414,6 +2613,225 @@
     await persistListsAndCharts();
     renderReferenceCharts();
   });
+
+  // ==================== 告知文テンプレート管理（クラウド同期） ====================
+  function renderNoticeTemplates() {
+    if (!templatesListContainer) return;
+    templatesListContainer.innerHTML = '';
+
+    const q = tplSearchQuery.trim().toLowerCase();
+    const filteredEntries = noticeTemplates
+      .map((tpl, idx) => ({ tpl, idx }))
+      .filter(({ tpl }) => {
+        const isEditing = editingTemplateIds.has(tpl.id);
+        if (isEditing) return true;
+        if (tplActiveCategory !== 'all' && (tpl.category || 'イベント告知') !== tplActiveCategory) return false;
+        if (!q) return true;
+        const hay = `${tpl.title || ''}\n${tpl.body || ''}\n${tpl.category || ''}`.toLowerCase();
+        return hay.includes(q);
+      });
+
+    if (filteredEntries.length === 0) {
+      templatesListContainer.innerHTML =
+        '<div style="color: var(--text-muted); font-size: 0.84rem; text-align: center; padding: 22px; background: var(--bg-color); border: 1px solid var(--border-color); border-radius: 8px;">該当する告知テンプレートはありません。「＋ テンプレを追加」から登録できます。</div>';
+      return;
+    }
+
+    filteredEntries.forEach(({ tpl, idx }) => {
+      const bodyText = tpl.body || '';
+      const category = tpl.category || 'イベント告知';
+      const isEditing = editingTemplateIds.has(tpl.id);
+      const box = document.createElement('div');
+      box.className = 'tpl-box';
+
+      if (isEditing) {
+        const catOptions = TEMPLATE_CATEGORIES.map(
+          (c) => `<option value="${c}" ${c === category ? 'selected' : ''}>${c}</option>`
+        ).join('');
+        box.innerHTML = `
+          <div style="display: grid; grid-template-columns: 1fr 150px; gap: 6px; margin-bottom: 8px;">
+            <input type="text" class="tpl-title-input" style="font-weight: 700; padding: 6px 10px;" placeholder="テンプレートのタイトル（例：バイキング前の告知）">
+            <select class="tpl-cat-select" style="padding: 6px 8px; font-size: 0.82rem;">${catOptions}</select>
+          </div>
+          <textarea class="tpl-editor" rows="14" placeholder="告知文の本文を入力..."></textarea>
+          <div style="display: flex; justify-content: space-between; align-items: center; gap: 6px; flex-wrap: wrap;">
+            <div style="display: flex; gap: 8px; align-items: center;">
+              <button type="button" class="mini-btn danger del-tpl-btn">🗑️ 削除</button>
+              <span class="tpl-edit-char-cnt" style="font-size: 0.76rem; color: var(--text-muted);">${bodyText.length} 文字</span>
+            </div>
+            <div style="display: flex; gap: 6px;">
+              <button type="button" class="mini-btn cancel-tpl-btn">キャンセル</button>
+              <button type="button" class="mini-btn primary save-tpl-btn">💾 保存＆クラウド同期</button>
+            </div>
+          </div>
+        `;
+        const titleInp = box.querySelector('.tpl-title-input');
+        const catSel = box.querySelector('.tpl-cat-select');
+        const bodyArea = box.querySelector('.tpl-editor');
+        const cntEl = box.querySelector('.tpl-edit-char-cnt');
+        titleInp.value = tpl.title || '';
+        bodyArea.value = bodyText;
+        bodyArea.addEventListener('input', () => {
+          cntEl.textContent = `${bodyArea.value.length} 文字`;
+        });
+
+        box.querySelector('.save-tpl-btn').addEventListener('click', async () => {
+          const nextTitle = titleInp.value.trim() || '無題の告知テンプレート';
+          const nextCat = catSel.value || 'イベント告知';
+          const nextBody = bodyArea.value;
+          noticeTemplates[idx] = { id: tpl.id, category: nextCat, title: nextTitle, body: nextBody };
+          editingTemplateIds.delete(tpl.id);
+          await persistListsAndCharts();
+          renderNoticeTemplates();
+          RBNSuite.showToast(`💾 「${nextTitle}」を保存＆同期しました`, 'ok', 2000);
+        });
+
+        box.querySelector('.cancel-tpl-btn').addEventListener('click', () => {
+          editingTemplateIds.delete(tpl.id);
+          renderNoticeTemplates();
+        });
+
+        box.querySelector('.del-tpl-btn').addEventListener('click', async () => {
+          if (!confirm(`「${tpl.title || 'このテンプレート'}」を削除しますか？`)) return;
+          noticeTemplates.splice(idx, 1);
+          editingTemplateIds.delete(tpl.id);
+          await persistListsAndCharts();
+          renderNoticeTemplates();
+          RBNSuite.showToast('🗑️ テンプレートを削除しました', 'info', 1800);
+        });
+      } else {
+        box.innerHTML = `
+          <div class="tpl-header">
+            <div class="tpl-title-wrap">
+              <span class="tpl-cat-badge"></span>
+              <span class="chart-title"></span>
+              <span class="tpl-char-meta"></span>
+            </div>
+            <div class="chart-actions">
+              <button type="button" class="mini-btn success copy-tpl-btn">📋 コピー</button>
+              <button type="button" class="mini-btn primary load-tpl-btn" title="通知作成タブのエディタに読み込んで編集">📝 エディタ読込</button>
+              <button type="button" class="mini-btn append-tpl-btn" title="通知作成タブの現在の文章の末尾に追記">＋ 末尾追記</button>
+              <button type="button" class="mini-btn move-up-tpl-btn" title="上へ移動" ${idx === 0 ? 'disabled style="opacity:0.4;"' : ''}>▲</button>
+              <button type="button" class="mini-btn move-dn-tpl-btn" title="下へ移動" ${idx === noticeTemplates.length - 1 ? 'disabled style="opacity:0.4;"' : ''}>▼</button>
+              <button type="button" class="mini-btn edit-tpl-btn">✏️ 編集</button>
+            </div>
+          </div>
+          <div class="tpl-body-view"></div>
+        `;
+        box.querySelector('.tpl-cat-badge').textContent = category;
+        box.querySelector('.chart-title').textContent = tpl.title || '無題の告知テンプレート';
+        box.querySelector('.tpl-char-meta').textContent = `(${bodyText.length}文字)`;
+        box.querySelector('.tpl-body-view').textContent = bodyText;
+
+        const copyBtn = box.querySelector('.copy-tpl-btn');
+        copyBtn.addEventListener('click', async () => {
+          const copied = await RBNSuite.safeCopyText(bodyText);
+          const orig = copyBtn.textContent;
+          copyBtn.textContent = copied ? '✅ コピー完了！' : '⚠️ 失敗';
+          RBNSuite.showToast(
+            copied ? `📋 「${tpl.title}」をコピーしました` : 'コピーに失敗しました',
+            copied ? 'ok' : 'error'
+          );
+          setTimeout(() => { copyBtn.textContent = orig; }, 1800);
+        });
+
+        box.querySelector('.load-tpl-btn').addEventListener('click', () => {
+          resultText.value = bodyText;
+          updateCharCounter();
+          navTabs[0].click();
+          showStatus(`告知テンプレ「${tpl.title}」をエディタへ読み込みました。`, 'ok');
+          RBNSuite.showToast(`📝 「${tpl.title}」をエディタへ読込`, 'ok', 2000);
+        });
+
+        box.querySelector('.append-tpl-btn').addEventListener('click', () => {
+          const cur = resultText.value.trimEnd();
+          resultText.value = cur ? `${cur}\n\n${bodyText}` : bodyText;
+          updateCharCounter();
+          navTabs[0].click();
+          showStatus(`告知テンプレ「${tpl.title}」をエディタ末尾へ追記しました。`, 'ok');
+          RBNSuite.showToast(`＋ 「${tpl.title}」を末尾へ追記しました`, 'ok', 2000);
+        });
+
+        box.querySelector('.move-up-tpl-btn').addEventListener('click', async () => {
+          if (idx <= 0) return;
+          const tmp = noticeTemplates[idx - 1];
+          noticeTemplates[idx - 1] = noticeTemplates[idx];
+          noticeTemplates[idx] = tmp;
+          await persistListsAndCharts();
+          renderNoticeTemplates();
+        });
+
+        box.querySelector('.move-dn-tpl-btn').addEventListener('click', async () => {
+          if (idx >= noticeTemplates.length - 1) return;
+          const tmp = noticeTemplates[idx + 1];
+          noticeTemplates[idx + 1] = noticeTemplates[idx];
+          noticeTemplates[idx] = tmp;
+          await persistListsAndCharts();
+          renderNoticeTemplates();
+        });
+
+        box.querySelector('.edit-tpl-btn').addEventListener('click', () => {
+          editingTemplateIds.add(tpl.id);
+          renderNoticeTemplates();
+        });
+      }
+
+      templatesListContainer.appendChild(box);
+    });
+  }
+
+  if (addTemplateBtn) {
+    addTemplateBtn.addEventListener('click', () => {
+      const newId = 'tpl_' + Date.now();
+      const defaultCat = tplActiveCategory !== 'all' ? tplActiveCategory : 'イベント告知';
+      noticeTemplates.unshift({
+        id: newId,
+        category: defaultCat,
+        title: '新しい告知テンプレート',
+        body: '【イベント告知タイトル】\n\n・開始時間：\n・ルール・注意点：\n\nよろしくお願いします！'
+      });
+      editingTemplateIds.add(newId);
+      renderNoticeTemplates();
+    });
+  }
+
+  if (resetTemplatesBtn) {
+    resetTemplatesBtn.addEventListener('click', async () => {
+      let added = 0;
+      DEFAULT_NOTICE_TEMPLATES.forEach((defTpl) => {
+        if (!noticeTemplates.some((t) => t.id === defTpl.id)) {
+          noticeTemplates.push(JSON.parse(JSON.stringify(defTpl)));
+          added++;
+        }
+      });
+      if (added === 0) {
+        RBNSuite.showToast('既定の告知テンプレートはすべて登録済みです', 'info', 2000);
+        return;
+      }
+      await persistListsAndCharts();
+      renderNoticeTemplates();
+      RBNSuite.showToast(`✅ 既定テンプレート ${added}件 を復元しました`, 'ok', 2200);
+    });
+  }
+
+  if (tplCatPills) {
+    tplCatPills.addEventListener('click', (e) => {
+      const btn = e.target.closest('.tpl-cat-pill');
+      if (!btn) return;
+      tplActiveCategory = btn.dataset.cat || 'all';
+      tplCatPills.querySelectorAll('.tpl-cat-pill').forEach((b) => {
+        b.classList.toggle('active', b.dataset.cat === tplActiveCategory);
+      });
+      renderNoticeTemplates();
+    });
+  }
+
+  if (tplSearchInput) {
+    tplSearchInput.addEventListener('input', () => {
+      tplSearchQuery = tplSearchInput.value || '';
+      renderNoticeTemplates();
+    });
+  }
 
   function parseEventDictionary() {
     const raw = eventDictInput.value || localStorage.getItem('ks_event_dict') || DEFAULT_EVENT_DICT;
@@ -2653,9 +3071,14 @@
             referenceCharts = cfg.referenceCharts;
             localStorage.setItem('ks_reference_charts_v2', JSON.stringify(referenceCharts));
           }
+          if (Array.isArray(cfg.noticeTemplates)) {
+            noticeTemplates = cfg.noticeTemplates;
+            localStorage.setItem('ks_notice_templates_v1', JSON.stringify(noticeTemplates));
+          }
           syncSharedStorageAndLinks();
           renderManualChips();
           renderReferenceCharts();
+          renderNoticeTemplates();
         }
 
         const logs = {};
@@ -3017,6 +3440,16 @@
       } catch {}
     }
 
+    const savedTemplatesRaw = localStorage.getItem('ks_notice_templates_v1');
+    if (savedTemplatesRaw) {
+      try {
+        const parsedTemplates = JSON.parse(savedTemplatesRaw);
+        if (Array.isArray(parsedTemplates) && parsedTemplates.length > 0) {
+          noticeTemplates = parsedTemplates;
+        }
+      } catch {}
+    }
+
     const savedUrl =
       localStorage.getItem('ks_firebase_url') ||
       (sharedObj?.firebase?.databaseUrl ? RBNSuite.getNoticeRestBaseUrl(sharedObj.firebase.databaseUrl) : '') ||
@@ -3046,6 +3479,7 @@
     syncSharedStorageAndLinks();
     renderManualChips();
     renderReferenceCharts();
+    renderNoticeTemplates();
     setupSegmentedControl('asapan-group', 'asapan');
     setupSegmentedControl('bear-group', 'bear');
     setupSegmentedControl('gather-group', 'gather');
@@ -3106,6 +3540,7 @@
       eventList: eventList,
       phaseList: phaseList,
       referenceCharts: referenceCharts,
+      noticeTemplates: noticeTemplates,
       updatedAt: Date.now()
     });
 
